@@ -1,0 +1,4 @@
+LIBRARY smmccta
+EXPORTS
+    RnaSessGetErrorString @1
+    RnaSessInitialize @2

@@ -1,0 +1,47 @@
+digraph CompuServeArch {
+    rankdir=TB;
+    bgcolor="#0f172a";
+    node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, margin="0.20,0.12", penwidth=1.5];
+    edge [color="#94a3b8", fontcolor="#e2e8f0", fontname="DejaVu Sans", fontsize=10, penwidth=1.6, arrowhead=vee];
+
+    subgraph cluster_clients {
+        label="Standalone Win32 Binaries & Host Tools";
+        fontcolor="#f8fafc"; color="#334155"; style="rounded,dashed";
+        vidtex [fillcolor="#064e3b", color="#34d399", fontcolor="#ecfdf5", label="vidtex.exe (1985)\nCRT + Live RLE 256x192"];
+        wincim [fillcolor="#1e3a8a", color="#60a5fa", fontcolor="#eff6ff", label="wincim.exe (1995)\ncim:main + WM_CIM_GO"];
+        cs3    [fillcolor="#0f4c5c", color="#2dd4bf", fontcolor="#f0fdfa", label="cs3.exe (1996)\nCSi 3.0 + Dynamic DLLs"];
+        cs2k   [fillcolor="#78350f", color="#fbbf24", fontcolor="#fffbeb", label="wcs2000.exe (1999)\nCS2000 (4/4 Exports)"];
+        stubs  [fillcolor="#334155", color="#cbd5e1", fontcolor="#f8fafc", label="100% Verified Stubs\ngocserve.exe | cs.exe | k.exe"];
+        host   [fillcolor="#312e81", color="#a5b4fc", fontcolor="#eef2ff", label="Host Tools\ncis_server | cis_cli"];
+    }
+
+    subgraph cluster_dlls {
+        label="15 Rebuilt Win32 DLLs (135/135) + wcs2000.exe (4/4) = 139/139 Exact PE Parity";
+        fontcolor="#f8fafc"; color="#334155"; style="rounded,dashed";
+        gtb    [fillcolor="#155e75", color="#38bdf8", fontcolor="#f0f9ff", label="gtbn240c.dll (55/55)\nGIF87a/89a + VID Framebuffer"];
+        fcf    [fillcolor="#155e75", color="#38bdf8", fontcolor="#f0f9ff", label="fcfold32.dll (10/10)\nFiling Cabinet Folders"];
+        cs3d   [fillcolor="#155e75", color="#38bdf8", fontcolor="#f0f9ff", label="CS 3.0.1 Runtime (38/38)\ncsiRAS(9) csMedia2(20) raschk32(2)\nsmmccta(2) 5x Plugins(@1 Register)"];
+        cs2kd  [fillcolor="#713f12", color="#facc15", fontcolor="#fefce8", label="CS 2000 v5.0 DLLs (32/32)\ndragman(27) csddial(2)\niwengx32(2) sysres(1)"];
+    }
+
+    subgraph cluster_core {
+        label="Portable C++17 Clean-Room Library (libcis_core)";
+        fontcolor="#f8fafc"; color="#334155"; style="rounded,dashed";
+        hmi    [fillcolor="#1e293b", color="#38bdf8", fontcolor="#e2e8f0", label="cis_hmi.cpp\nCAP 0/1/2/3/6/10 + RTC\nXCOUNT / COUNT24 / DOS Date"];
+        bplus  [fillcolor="#1e293b", color="#38bdf8", fontcolor="#e2e8f0", label="cis_bplus.cpp\nDLE Quoting + 5-Slot Window\n8-bit / CRC16-0x1021 / 0x8408"];
+        crypto [fillcolor="#1e293b", color="#38bdf8", fontcolor="#e2e8f0", label="cis_crypto.cpp + cis_sixbit.cpp\nCONENCRYPT ('F}G!m{6~c[u>:o]w+')\nESC-I Sum + PDP-10 6-bit Codec"];
+        gfx    [fillcolor="#1e293b", color="#38bdf8", fontcolor="#e2e8f0", label="cis_graphics.cpp + cis_cabinet.cpp\nVIDTEX RLE + GIF87a LZW\nCABINET.DAT / FAVORITE / QUOTES"];
+        sess   [fillcolor="#0f172a", color="#22d3ee", fontcolor="#ecfeff", label="cis_session.cpp\nPOSIX / WinSock2 TCP Gateway (;HMI*PC3 + ESC-I + ENQ/DLE++DLE0)"];
+    }
+
+    vidtex -> sess;
+    wincim -> sess;
+    cs3 -> gtb; cs3 -> fcf; cs3 -> cs3d; cs3 -> sess;
+    cs2k -> cs2kd; cs2k -> sess;
+    stubs -> wincim [style=dotted, label="0x7F0D"];
+    stubs -> cs2k [style=dotted, label="WinExec"];
+    host -> sess;
+    gtb -> gfx;
+    fcf -> gfx;
+    sess -> hmi; sess -> bplus; sess -> crypto; sess -> gfx;
+}

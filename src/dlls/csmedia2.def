@@ -1,0 +1,22 @@
+LIBRARY csmedia2
+EXPORTS
+    CsMediaAbort @1
+    CsMediaAddCallback @2
+    CsMediaControl @3
+    CsMediaConvertFile @4
+    CsMediaCreatePDB @5
+    CsMediaDestroyPDB @6
+    CsMediaGetErrorText @7
+    CsMediaGetSetParam @8
+    CsMediaGetSndFmtCount @9
+    CsMediaGetSndFmtDesc @10
+    CsMediaGetSndFmtInfo @11
+    CsMediaGetStatus @12
+    CsMediaGetVersion @13
+    CsMediaIdentify @14
+    CsMediaLoad @15
+    CsMediaOpen @16
+    CsMediaPull @17
+    CsMediaPush @18
+    CsMediaRender @19
+    CsMediaSetSndFmtInfo @20

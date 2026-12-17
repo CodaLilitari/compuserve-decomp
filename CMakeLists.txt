@@ -1,0 +1,126 @@
+cmake_minimum_required(VERSION 3.18)
+project(compuserve_decomp VERSION 3.0.1 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+set(CIS_CORE_SOURCES
+    src/core/cis_crypto.cpp
+    src/core/cis_sixbit.cpp
+    src/core/cis_bplus.cpp
+    src/core/cis_hmi.cpp
+    src/core/cis_graphics.cpp
+    src/core/cis_cabinet.cpp
+    src/net/cis_session.cpp
+)
+
+add_library(cis_core STATIC ${CIS_CORE_SOURCES})
+target_include_directories(cis_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+if(WIN32)
+    target_link_libraries(cis_core PUBLIC ws2_32)
+else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(cis_core PUBLIC Threads::Threads)
+endif()
+
+if(WIN32)
+    set(CIS_WIN32_LINK_FLAGS "")
+    if(MINGW)
+        set(CIS_WIN32_LINK_FLAGS "-static-libgcc" "-static-libstdc++" "-Wl,-Bstatic" "-lwinpthread" "-Wl,-Bdynamic")
+    endif()
+
+    # 100% Instruction-Verified Standalone Launchers & Utilities
+    add_executable(gocserve WIN32 src/gocserve/gocserve.cpp)
+    target_include_directories(gocserve PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_options(gocserve PRIVATE ${CIS_WIN32_LINK_FLAGS})
+
+    add_executable(cs WIN32 src/cs2000_stub/cs.cpp)
+    target_include_directories(cs PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_options(cs PRIVATE ${CIS_WIN32_LINK_FLAGS})
+
+    add_executable(k WIN32 src/k_util/k.cpp)
+    target_link_libraries(k PRIVATE advapi32)
+    target_link_options(k PRIVATE ${CIS_WIN32_LINK_FLAGS})
+
+    # 10 Rebuilt Functional Win32 DLLs with Exact Ordinal + Name Export Parity
+    foreach(dll_spec
+        "gtbn240c;src/dlls/gtbn240c.cpp;src/dlls/gtbn240c.def"
+        "fcfold32;src/dlls/fcfold32.cpp;src/dlls/fcfold32.def"
+        "csiras;src/dlls/csiras.cpp;src/dlls/csiras.def"
+        "csmedia2;src/dlls/csmedia2.cpp;src/dlls/csmedia2.def"
+        "raschk32;src/dlls/raschk32.cpp;src/dlls/raschk32.def"
+        "smmccta;src/dlls/smmccta.cpp;src/dlls/smmccta.def"
+        "csddial;src/dlls/csddial.cpp;src/dlls/csddial.def"
+        "sysres;src/dlls/sysres.cpp;src/dlls/sysres.def"
+        "iwengx32;src/dlls/iwengx32.cpp;src/dlls/iwengx32.def"
+        "dragman;src/dlls/dragman.cpp;src/dlls/dragman.def"
+    )
+        list(GET dll_spec 0 _tname)
+        list(GET dll_spec 1 _tsrc)
+        list(GET dll_spec 2 _tdef)
+        add_library(${_tname} SHARED ${_tsrc} ${_tdef})
+        set_target_properties(${_tname} PROPERTIES PREFIX "")
+        target_link_libraries(${_tname} PRIVATE cis_core)
+        if(MINGW)
+            target_link_options(${_tname} PRIVATE "-Wl,--enable-stdcall-fixup" ${CIS_WIN32_LINK_FLAGS})
+        endif()
+    endforeach()
+
+    # 5 CompuServe 3.0.1 Service Plugin DLLs (@1 Register)
+    foreach(plug_spec
+        "formcb;1"
+        "news;2"
+        "termin;3"
+        "dlgpp;4"
+        "generl;5"
+    )
+        list(GET plug_spec 0 _pname)
+        list(GET plug_spec 1 _pkind)
+        add_library(${_pname} SHARED src/dlls/cs3_plugin.cpp src/dlls/cs3_plugin.def)
+        set_target_properties(${_pname} PROPERTIES PREFIX "")
+        target_compile_definitions(${_pname} PRIVATE CS3_PLUGIN_KIND=${_pkind})
+        if(MINGW)
+            target_link_options(${_pname} PRIVATE ${CIS_WIN32_LINK_FLAGS})
+        endif()
+    endforeach()
+
+    # 4 Interactive Standalone Multi-Era Win32 Clients
+    foreach(era_spec
+        "vidtex;1985"
+        "wincim;1995"
+        "cs3;1996"
+    )
+        list(GET era_spec 0 _ename)
+        list(GET era_spec 1 _eyear)
+        add_executable(${_ename} WIN32 src/client/multi_era_ui.cpp)
+        target_compile_definitions(${_ename} PRIVATE CIS_TARGET_ERA=${_eyear})
+        target_link_libraries(${_ename} PRIVATE cis_core ws2_32 comctl32 user32 gdi32)
+        target_link_options(${_ename} PRIVATE ${CIS_WIN32_LINK_FLAGS})
+    endforeach()
+
+    add_executable(wcs2000 WIN32 src/client/multi_era_ui.cpp)
+    target_compile_definitions(wcs2000 PRIVATE CIS_TARGET_ERA=1999)
+    target_link_libraries(wcs2000 PRIVATE cis_core ws2_32 comctl32 user32 gdi32)
+    set_target_properties(wcs2000 PROPERTIES ENABLE_EXPORTS ON)
+    if(MINGW)
+        target_link_options(wcs2000 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/client/wcs2000.def" "-Wl,--enable-stdcall-fixup" ${CIS_WIN32_LINK_FLAGS})
+    else()
+        target_sources(wcs2000 PRIVATE src/client/wcs2000.def)
+    endif()
+else()
+    enable_testing()
+
+    add_executable(cis_server src/server/cis_server_main.cpp)
+    target_link_libraries(cis_server PRIVATE cis_core)
+
+    add_executable(cis_cli src/cli/cis_cli.cpp)
+    target_link_libraries(cis_cli PRIVATE cis_core)
+
+    add_executable(test_cis_core tests/test_cis_core.cpp)
+    target_link_libraries(test_cis_core PRIVATE cis_core)
+    add_test(NAME test_cis_core COMMAND test_cis_core)
+
+    add_executable(test_cis_loopback tests/test_cis_loopback.cpp)
+    target_link_libraries(test_cis_loopback PRIVATE cis_core)
+    add_test(NAME test_cis_loopback COMMAND test_cis_loopback)
+endif()

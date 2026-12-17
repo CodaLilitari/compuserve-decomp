@@ -1,0 +1,4 @@
+LIBRARY csddial
+EXPORTS
+    EnsureOnline @1
+    SetClientStatus @2

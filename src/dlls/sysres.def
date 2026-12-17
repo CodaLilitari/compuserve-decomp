@@ -1,0 +1,3 @@
+LIBRARY sysres
+EXPORTS
+    GetResources @1

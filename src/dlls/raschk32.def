@@ -1,0 +1,4 @@
+LIBRARY raschk32
+EXPORTS
+    SIOWinsock16InUse @1
+    raschk_ThunkData32 @2

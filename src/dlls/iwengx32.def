@@ -1,0 +1,4 @@
+LIBRARY iwengx32
+EXPORTS
+    IwEngInit @1
+    _DllMain@12 = cis_iweng_DllMain@12 @2

@@ -1,0 +1,11 @@
+LIBRARY csiras
+EXPORTS
+    InitRASFunctions @2
+    ValidateEntryName @3
+    RenameEntry @4
+    DeleteEntry @5
+    GetEntryProperties @6
+    SetEntryProperties @7
+    GetCountryInfo @8
+    EnumDevices @9
+    SetEntry @10

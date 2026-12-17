@@ -1,0 +1,29 @@
+LIBRARY dragman
+EXPORTS
+    AddDragItemFlavor @1
+    CountDragItemFlavors @2
+    CountDragItems @3
+    DisposeDrag @4
+    GetDragAttributes @5
+    GetDragInfo @6
+    GetDragItemBounds @7
+    GetDragItemReferenceNumber @8
+    GetDragModifiers @9
+    GetDragMouse @10
+    GetDragOrigin @11
+    GetFlavorData @12
+    GetFlavorDataSize @13
+    GetFlavorFlags @14
+    GetFlavorType @15
+    InstallReceiveHandler @16
+    InstallTrackingHandler @17
+    NewDrag @18
+    RemoveReceiveHandler @19
+    RemoveTrackingHandler @20
+    SetDragDrawingProc @21
+    SetDragInputProc @22
+    SetDragItemBounds @23
+    SetDragItemFlavorData @24
+    SetDragMouse @25
+    SetDragSendProc @26
+    TrackDrag @27

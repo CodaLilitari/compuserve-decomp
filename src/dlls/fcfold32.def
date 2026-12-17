@@ -1,0 +1,12 @@
+LIBRARY fcfold32
+EXPORTS
+    FCF_Add_Folder @1
+    FCF_Add_Folder_Id @2
+    FCF_Connect @3
+    FCF_Delete_Folder @4
+    FCF_Disconnect @5
+    FCF_Find_Id @6
+    FCF_Find_Name @7
+    FCF_Get_First_Folder @8
+    FCF_Get_Next_Folder @9
+    FCF_Rename_Folder @10

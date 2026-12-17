@@ -1,0 +1,6 @@
+NAME wcs2000.exe
+EXPORTS
+    AolMDIClientProc @1
+    AolMDIFrameProc @2
+    FrameToolbarProc @3
+    ToolMsgHandler @4

@@ -1,0 +1,33 @@
+digraph CompuServeEras {
+    rankdir=LR;
+    bgcolor="#0f172a";
+    node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, margin="0.22,0.14", penwidth=1.6];
+    edge [color="#94a3b8", fontcolor="#e2e8f0", fontname="DejaVu Sans", fontsize=10, penwidth=1.8, arrowhead=vee];
+
+    title [shape=plaintext, style="", fontcolor="#f8fafc", fontsize=15,
+           label="CompuServe Architectural Evolution (1985 - 1999)\n7 Verified Retail Baselines  |  Clean-Room C++17 & Win32 Restoration"];
+
+    e1 [fillcolor="#064e3b", color="#34d399", fontcolor="#ecfdf5",
+        label="Era 1: VIDTEX v4.1 (1985)\nApple II ProDOS (6502)\nVIDTEX.II (26 KB @ $4000)\n#AP2C4.1,...,GH,GM,PB,DT,CB\nRLE 256x192 + B Protocol"];
+
+    e2 [fillcolor="#1e3a5f", color="#60a5fa", fontcolor="#eff6ff",
+        label="Era 2: WinCIM 1.4 (1995)\nWindows 3.1 (Win16 NE, ISv2)\nWINCIM.EXE (1.19 MB, 109 segs)\nFC210.DLL (90 exp) + TX.DLL\nGOCSERVE.EXE (WM_CIM_GO 0x7F0D)"];
+
+    e3 [fillcolor="#1e40af", color="#93c5fd", fontcolor="#eff6ff",
+        label="Era 3: WinCIM 2.0.1 & NetLauncher (1995)\nWindows 3.1/95 (Win16 NE, ISv3)\nCCTC230.DLL (449 named exports)\nGTB230.DLL (55 exp: GIF/JPG/PNG/VID)\nCID.EXE + SPRY AIRMOS.EXE (Winsock)"];
+
+    e4 [fillcolor="#0f4c5c", color="#2dd4bf", fontcolor="#f0fdfa",
+        label="Era 4: CompuServe 3.0.1 / CSi (1996)\nWindows 95/NT (Native Win32 PE)\nCS3.EXE + CS3COR.DLL (4,241 exp)\ncctn240c.dll (663) + GTBN240C.DLL (55)\nFORMCB / NEWS / TERMIN / FCFOLD32"];
+
+    e5 [fillcolor="#3b2f63", color="#c084fc", fontcolor="#faf5ff",
+        label="Era 5: CompuServe 2.6 (1998)\nWindows 3.1 (Win16 NE Peak)\ncct240c.dll (743 NAMED exports)\nFull 7-CAP Rosetta Stone:\nDAP EMP EMI FAP RTC DPP NSP"];
+
+    e6 [fillcolor="#78350f", color="#fbbf24", fontcolor="#fffbeb",
+        label="Era 6: CompuServe 2000 v5.0 (1999)\nWindows 95/98 (Win32 PE, Wise)\ncs.exe (_AOLStart_AppMutex) -> wcs2000.exe\nAOL P3 / FDO Bridge (AolMDIFrameProc)\ncomm.dll + dragman.dll + csddial.dll"];
+
+    e1 -> e2 [label=" HMI + B+"];
+    e2 -> e3 [label=" CCTC Split\n + Winsock"];
+    e3 -> e4 [label=" 32-bit PE\n + Plugins"];
+    e3 -> e5 [label=" Win16\n Maintenance"];
+    e4 -> e6 [label=" AOL Acquisition\n (P3/FDO)"];
+}
