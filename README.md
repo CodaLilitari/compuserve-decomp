@@ -21,15 +21,19 @@ Binary-verified clean-room reverse engineering, decompilation, protocol reconstr
 
 ## Screenshots
 
-All screenshots are **live captures of our clean-room rebuilt Win32 executables running under Wine 10 + Xvfb** (see [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) for reproduction commands):
+All screenshots are **live Wine 10 virtual-desktop captures (`960×640`) of our clean-room rebuilt Win32 executables** (see [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) for full details and reproduction commands):
 
 | CompuServe VIDTEX v4.1 (`1985`) — `vidtex.exe --demo` | WinCIM 2.0.1 (`1995`) — `wincim.exe --demo` |
 |---|---|
 | ![CompuServe VIDTEX v4.1](docs/screenshots/vidtex-1985.png) | ![WinCIM 2.0.1](docs/screenshots/wincim-1995.png) |
 
-| CompuServe 3.0.1 / CSi (`1996`) — `cs3.exe --demo` | CompuServe 2000 v5.0 (`1999`) — `wcs2000.exe --demo` |
+| WinCIM 2.0.1 Sign-On, Favorites & `GO` — `wincim.exe --signon` | CompuServe 3.0.1 / CSi (`1996`) — `cs3.exe --demo` |
 |---|---|
-| ![CompuServe 3.0.1 CSi](docs/screenshots/csi301-1996.png) | ![CompuServe 2000 v5.0](docs/screenshots/cs2000-1999.png) |
+| ![WinCIM 2.0.1 Sign-On, Favorites & GO](docs/screenshots/wincim-signon-go.png) | ![CompuServe 3.0.1 CSi](docs/screenshots/csi301-1996.png) |
+
+| CompuServe 3.0.1 Forums, Mail & Cabinet — `cs3.exe --forums` | CompuServe 2000 v5.0 (`1999`) — `wcs2000.exe --demo` |
+|---|---|
+| ![CompuServe 3.0.1 Forums, Mail & Cabinet](docs/screenshots/csi301-forums-mail.png) | ![CompuServe 2000 v5.0](docs/screenshots/cs2000-1999.png) |
 
 ![CompuServe Clean-Room Architecture](docs/screenshots/architecture-graph.png)
 

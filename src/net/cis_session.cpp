@@ -202,12 +202,12 @@ void CisServer::seed_default_content() {
     };
 
     DosTimestamp ts1{{1995, 3, 15}, 21, 30, 0};
-    DosTimestamp ts2{{1996, 11, 26}, 14, 10, 0};
+    DosTimestamp ts2{{1995, 3, 16}, 14, 10, 0};
     forum_msgs_ = {
         { 1001, "RetroComputing", "Vespera", "70000,1001", "Welcome to CompuServe Revival HMI/B+",
           "Connected over clean-room B+ CRC-16-CCITT (poly 0x1021) + Host-Micro Interface CAP 0x03 (FAP).", ts1 },
         { 1002, "PDP-10 / TOPS-10", "Coda Lilitari", "70000,1002", "SIXBIT & SC-40 Notes",
-          "WinCIM CCTC230.DLL still packs SIXBIT 4-chars/24-bit on the wire — direct heritage from DEC PDP-10 TOPS-10!", ts2 },
+          "WinCIM CCTC230.DLL still packs SIXBIT 4-chars/24-bit on the wire -- direct heritage from DEC PDP-10 TOPS-10!", ts2 },
     };
 
     mail_msgs_ = {
@@ -217,7 +217,7 @@ void CisServer::seed_default_content() {
 
     cb_lines_ = {
         { 1, "SysOp-CIS", "Welcome to CB Simulator Band A, Ch 1 (General Chat)." },
-        { 1, "Vespera",   "Tuning in over RTC (PTI 0xF6) - signal clear on 28.8k!" },
+        { 1, "Vespera",   "Tuning in on CB Band A, Ch 1 -- carrier locked and clear!" },
     };
 
     quotes_ = {
@@ -227,8 +227,8 @@ void CisServer::seed_default_content() {
     };
 
     news_stories_ = {
-        { "CompuServe 3.0.1 Ships Native 32-Bit Win32 Client",
-          "Columbus, OH - CompuServe releases CSi 3.0.1 featuring native 32-bit CCTN240C HMI/B+ transport and modular plugins." },
+        { "CompuServe Expands Classic HMI/B+ & Native Win32 Access",
+          "Columbus, OH - CompuServe Information Service bridges classic B+ terminals, 32-bit CSi plugins, and modern Win32 desktops." },
         { "GIF87a & VIDTEX RLE Graphics Standards Preserved",
           "Clean-room decoders verify retail CompuServe 256x192 RLE streams and Steve Wilhite's GIF87a LZW banners." },
     };
