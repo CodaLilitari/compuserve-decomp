@@ -20,10 +20,15 @@ The three graphical clients support native file selection or direct path entry, 
 | Recipient List and Message Options | Add a sample recipient, select importance and sensitivity, set receipt and cancel changes. | Full address book, search, CC/BC fidelity, date validation and host types. |
 | Filing Cabinet, New and Change Folder | Resized by corner drag. Added, renamed and reopened a folder. | Verify minimized layout, original directory display, folder search, deletion and long-term storage. |
 | File It and Store Message | File from a draft, copy from a reader, move to another folder and verify both lists. | Check same-folder copy, overwrite policy and offline database compatibility. |
-| Mail Preferences | Original seven controls. Session-only auto-file and per-message opt-out tested. | Verify defaults and exact filing time. Retrieval stays disabled. General, Forums, News, CB, Terminal and Ribbon preferences are pending. |
+| Mail Preferences | Original seven controls. Session-only auto-file and per-message opt-out tested. | Verify defaults and exact filing time. Retrieval stays disabled. |
+| General Preferences and exit prompt | Measured dialog. Tested alphabetical display, maximized startup with Favorite Places after restart and both replies to the unsent mail prompt. | Check other sort orders, original defaults, hover timing, sounds, graphic menus, location and directories. |
+| Fonts and Function Key Settings | Measured role and key controls. Cancelled the chooser, then applied a 12-point terminal font in another run. Assigned Alt+1 to a sample command. | Verify font application across all controls, printer roles, key persistence and additional control sequences. |
+| Customize Ribbon | Changed a button by mouse, tested the duplicate warning, restored defaults. Verified 16 extra icons after selecting the matching library and restarting. | Compare all activities, ordering, icon spacing and keyboard focus. Test Browse in the original and rebuilt ribbon dialogs. |
+| Terminal Preferences, Terminal Emulation and View Buffer | Observed the prompt, menu change, three-line limit, clearing, Alt+1, GO HMI and Ctrl+L. Resized by mouse and switched modes by double-click. | Compare original terminal chrome, echo, scrollback, selection, resize, character handling and file capture. |
+| Forums, CB and News Preferences | Disabled menu entries. | Restore each release-specific dialog and its local behavior. |
 | News, Weather, Quotes, Forums, CB, Graphics and remaining services | Local catalog and sample detail views with selected links. | Restore dedicated windows, service menus, keyboard navigation and resize behavior separately. |
 
-For the mail rows see the [named template offsets](REVERSE_ENGINEERING.md#wincim-201-mail-and-filing-cabinet) and [mail test](GUI.md#wincim-mail-regression-test). The original manual and Explore capture referenced in the [desktop guide](GUI.md#wincim-201) support the shell layout. Static measurements do not establish how the original behaved.
+See the [preferences and terminal walkthrough](GUI.md#desktop-preferences-and-terminal-emulation) and [test results](GUI.md#wincim-preferences-regression-test). For the mail rows see the [named template offsets](REVERSE_ENGINEERING.md#wincim-201-mail-and-filing-cabinet) and [mail test](GUI.md#wincim-mail-regression-test). The original manual and Explore capture referenced in the [desktop guide](GUI.md#wincim-201) support the shell layout. Static measurements do not establish how the original behaved.
 
 ## Other releases
 

@@ -17,6 +17,10 @@ constexpr int browserButton=409, arrangeIcons=410, fixedFont=411, unavailable=41
 bool fixedWidth=false;
 constexpr int ribbonIds[]={Help,Places,Find,Home,Go,Stocks,Forecast,Inbox,Outbox,Cabinet,browserButton,Addresses,Quit};
 HICON ribbonIcons[std::size(ribbonIds)]{};
+HICON extraIcons[16]{};
+#if CIS_TARGET_ERA == 1995
+#include "wincim_options.h"
+#endif
 HICON localIcon=nullptr;
 int termPage = Home;
 std::string entry, termMessage;
@@ -73,6 +77,28 @@ bool importRibbon(const wchar_t* path) {
     return localIcon && std::all_of(std::begin(ribbonIcons),std::end(ribbonIcons),[](HICON h){return h!=nullptr;});
 }
 
+// Optional 2.0.1 icon library. Pin the complete NE file before reading any DIB.
+constexpr BYTE libraryDigest[]={0x11,0xa6,0x12,0xa4,0x03,0x4f,0x65,0x84,
+    0xe8,0x57,0x26,0x57,0x5e,0xdf,0x0d,0x83,0x32,0x1b,0x1a,0x2e,0x6a,0x84,0x8c,0x1f,
+    0x63,0x06,0xff,0x2c,0x82,0xe5,0x5a,0x35};
+bool importLibrary(const wchar_t* path,HICON (&icons)[16]) {
+    std::vector<BYTE> data(15904);
+    if (!verifiedBytes(path,libraryDigest,data)) return false;
+    HICON decoded[16]{};
+    for (size_t i=0;i<std::size(decoded);++i) {
+        decoded[i]=CreateIconFromResourceEx(data.data()+0xf20+i*752,752,TRUE,0x30000,32,32,LR_DEFAULTCOLOR);
+        if (!decoded[i]) {
+            for (auto icon:decoded) if (icon) DestroyIcon(icon);
+            return false;
+        }
+    }
+    for (size_t i=0;i<std::size(decoded);++i) {
+        if (icons[i]) DestroyIcon(icons[i]);
+        icons[i]=decoded[i];
+    }
+    return true;
+}
+
 bool importExplore(const wchar_t* path) {
     std::vector<BYTE> data(44079);
     if (!verifiedBytes(path,exploreDigest,data)) return false;
@@ -100,9 +126,10 @@ bool validateFile(const std::wstring& file, DWORD bytes, const BYTE (&hash)[32])
 art_setup::Paths configure(HWND owner) {
     using art_setup::choose;
     if (cim) return choose(owner,L"WinCIM-2.0.1",L"WinCIM 2.0.1",
-        L"Choose either or both files. Disk 2 provides the Explore pictures. The application provides ribbon icons.",
+        L"Choose any files you have. Disk 2 provides Explore pictures. The application and optional library provide ribbon icons.",
         {{L"EXPLORE.LIB  (disk 2)",L"*.lib",[](const std::wstring& p){return validateFile(p,44079,exploreDigest);}},
-         {L"WINCIM.EXE  (original installation)",L"*.exe",[](const std::wstring& p){return validateFile(p,1272992,iconDigest);}}},owner!=nullptr);
+         {L"WINCIM.EXE  (original installation)",L"*.exe",[](const std::wstring& p){return validateFile(p,1272992,iconDigest);}},
+         {L"CIMICONS.DLL  (extra ribbon icons)",L"*.dll",[](const std::wstring& p){return validateFile(p,15904,libraryDigest);}}},owner!=nullptr);
     if (csi) return choose(owner,L"CompuServe-3.0.1",L"CompuServe 3.0.1",
         L"Choose WINCIMR.DLL from CompuServe 3.0.1 to use the Home Desktop buttons and splash screen.",
         {{L"WINCIMR.DLL",L"*.dll",[](const std::wstring& p){return validateFile(p,3469824,csiDigest);}}},owner!=nullptr);
@@ -121,14 +148,15 @@ std::wstring sourcePath(const wchar_t* key) {
 bool loadArtwork(bool interactive=false) {
     if (terminal) return true;
     art_setup::Paths sources;
-    if (cim) sources={sourcePath(L"WINCIM_EXPLORE_LIB"),sourcePath(L"WINCIM_ICON_SOURCE")};
+    if (cim) sources={sourcePath(L"WINCIM_EXPLORE_LIB"),sourcePath(L"WINCIM_ICON_SOURCE"),sourcePath(L"WINCIM_ICON_LIBRARY")};
     else sources={sourcePath(csi?L"CS3_RESOURCE_FILE":L"CS2000_RESOURCE_FILE")};
     if (interactive && std::all_of(sources.begin(),sources.end(),[](auto& x){return x.empty();}))
         sources=configure(nullptr);
     if (cim) {
         hasArt=!sources[0].empty() && importExplore(sources[0].c_str());
         bool ribbon=sources[1].empty() || importRibbon(sources[1].c_str());
-        return (sources[0].empty() || hasArt) && ribbon;
+        bool library=sources[2].empty() || importLibrary(sources[2].c_str(),extraIcons);
+        return (sources[0].empty() || hasArt) && ribbon && library;
     }
     if (sources[0].empty()) return true;
     localResources.resize(csi?3469824:479232);
@@ -177,6 +205,10 @@ void splash(HWND owner) {
 }
 
 void releaseIcons() {
+    for (auto& icon:extraIcons) {
+        if (icon) DestroyIcon(icon);
+        icon=nullptr;
+    }
     for (auto& icon:ribbonIcons) {
         if (icon) DestroyIcon(icon);
         icon=nullptr;
@@ -266,7 +298,7 @@ HWND control(HWND parent, int id, const char* cls, const char* text, DWORD style
 
 HWND button(HWND parent,int id,const char* name,int x,int y,int w,int h,bool owner=true) {
     HWND b = control(parent,id,"BUTTON",name,WS_TABSTOP|(owner?BS_OWNERDRAW:BS_PUSHBUTTON),x,y,w,h);
-    if (tips && id<sidebar && id<Category && !twoK) {
+    if (tips && !twoK && (id<Category || (cim && id>=430 && id<440))) {
         TOOLINFOA ti{}; ti.cbSize=sizeof(ti); ti.hwnd=parent;
         ti.uFlags=TTF_SUBCLASS|TTF_IDISHWND; ti.uId=reinterpret_cast<UINT_PTR>(b);
         ti.lpszText=const_cast<char*>(name);
@@ -317,6 +349,10 @@ void illustrate(const DRAWITEMSTRUCT& d) {
     } else {
         if (csi) wash(dc,r,RGB(62,68,114),RGB(9,9,38));
         HICON icon=nullptr;
+#if CIS_TARGET_ERA == 1995
+        icon=prefs::extra(id);
+        id=prefs::image(id);
+#endif
         if(cim) for(size_t i=0;i<std::size(ribbonIds);++i) if(ribbonIds[i]==id) icon=ribbonIcons[i];
         if (icon) DrawIconEx(dc,r.left+(w-32)/2,r.top+(h-32)/2,icon,32,32,0,nullptr,DI_NORMAL);
         else emblem(dc,id==browserButton?Internet:id==Home?Go:cim && id==Go?Start:id,
@@ -352,6 +388,8 @@ std::string input(HWND edit) {
 #if CIS_TARGET_ERA == 1995
 #include "wincim_services.inc"
 #include "wincim_mail.inc"
+#include "wincim_preferences.inc"
+#include "wincim_terminal.inc"
 #endif
 
 void selectRow(HWND panel, View& v, bool open) {
@@ -384,6 +422,9 @@ void reposition(HWND parent,int id,int x,int y,int w,int h) {
 }
 
 void arrangePanel(HWND panel, View& v) {
+#if CIS_TARGET_ERA == 1995
+    if (prefs::viewing(panel)) { prefs::arrange(panel); return; }
+#endif
     RECT r{}; GetClientRect(panel,&r);
     int w=r.right,h=r.bottom;
     if (v.id==Home && cim) {
@@ -456,6 +497,9 @@ void sessionSettings(HWND panel) {
 }
 
 void createPanel(HWND panel,View& v) {
+#if CIS_TARGET_ERA == 1995
+    if (v.id==prefs::ascii) { prefs::start(panel); return; }
+#endif
     if (v.id==Home && cim) {
         button(panel,banner,"Explore CompuServe",0,0,1,1);
         for (auto& s : sections) button(panel,s.id,s.name,0,0,1,1);
@@ -483,6 +527,10 @@ void createPanel(HWND panel,View& v) {
             control(panel,detail,"EDIT","",WS_TABSTOP|WS_VSCROLL|ES_MULTILINE|ES_READONLY,0,0,1,1,WS_EX_CLIENTEDGE);
         if (cim && fixedWidth && GetDlgItem(panel,detail))
             SendDlgItemMessageA(panel,detail,WM_SETFONT,reinterpret_cast<WPARAM>(g_app.hFontMonoS),TRUE);
+#if CIS_TARGET_ERA == 1995
+        prefs::setFont(list,prefs::listFixed);
+        prefs::setFont(GetDlgItem(panel,detail),fixedWidth?prefs::editFixed:prefs::edit);
+#endif
         v.rows=contents(v.id);
         if (twoK && v.id==Home) {
             for(auto& row:v.rows) {
@@ -530,9 +578,26 @@ LRESULT CALLBACK panelProc(HWND panel,UINT msg,WPARAM w,LPARAM l) {
         return 0;
     }
     case WM_NCDESTROY:
+#if CIS_TARGET_ERA == 1995
+        if (prefs::viewing(panel)) {
+            prefs::terminalWindow=nullptr;
+            PostMessageA(g_app.hwndMain,prefs::refreshMenu,0,0);
+        }
+#endif
         SetWindowLongPtrA(panel,GWLP_USERDATA,0); delete v; break;
+#if CIS_TARGET_ERA == 1995
+    case WM_MDIACTIVATE:
+        PostMessageA(g_app.hwndMain,prefs::refreshMenu,0,0);
+        break;
+#endif
     case WM_GETMINMAXINFO:
         if (v && !csi) {
+#if CIS_TARGET_ERA == 1995
+            if (v->id==prefs::ascii) {
+                reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize=POINT{550,230};
+                return 0;
+            }
+#endif
             reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize =
                 (v->id==Home && cim)?POINT{506,350}:POINT{350,230};
             return 0;
@@ -548,6 +613,15 @@ LRESULT CALLBACK panelProc(HWND panel,UINT msg,WPARAM w,LPARAM l) {
         break;
     case WM_COMMAND:
         if (!v) break;
+#if CIS_TARGET_ERA == 1995
+        if (prefs::viewing(panel)) {
+            int cmd=LOWORD(w);
+            if (cmd==prefs::mode && HIWORD(w)==STN_DBLCLK) prefs::showBuffer(!prefs::screen.buffer);
+            if (cmd>=prefs::firstKey && cmd<prefs::firstKey+10 && HIWORD(w)==BN_CLICKED)
+                prefs::typeKey(cmd-prefs::firstKey);
+            return 0;
+        }
+#endif
         if (LOWORD(w)==IDOK || LOWORD(w)==IDCANCEL) {
             closePanel(panel);
         } else if (LOWORD(w)==field) {
@@ -589,6 +663,22 @@ void navigate(int id) {
     if (id==Quit) { PostMessageA(g_app.hwndMain,WM_CLOSE,0,0); return; }
     if (terminal) { termPage=id; InvalidateRect(g_app.hwndMain,nullptr,FALSE); return; }
 #if CIS_TARGET_ERA == 1995
+    if (id==prefs::general || id==prefs::customize || id==prefs::termSettings || id==prefs::setKeys) {
+        prefs::open(id); return;
+    }
+    if (id==prefs::terminalQuery) {
+        if (mail::dialog(g_app.hwndMain,"TERMINAL_QUERY",prefs::terminalProc,prefs::current)!=IDOK) return;
+        id=prefs::ascii;
+    }
+    if (id==prefs::leave) {
+        if (prefs::terminalWindow) closePanel(prefs::terminalWindow);
+        return;
+    }
+    if (id==prefs::viewBuffer || id==prefs::viewTerminal) { prefs::showBuffer(id==prefs::viewBuffer); return; }
+    if (id==prefs::clearBuffer) {
+        if (prefs::terminalWindow) mail::text(prefs::terminalWindow,prefs::capture,"");
+        return;
+    }
     if (id==Go || id==Find || id==Places) { services::open(id); return; }
     if (id==Write || id==Inbox || id==Outbox || id==Cabinet || id==mail::preferences) {
         mail::open(id); return;
@@ -598,6 +688,9 @@ void navigate(int id) {
     if (id==Start) id=Home;
     if (!id) { status("This service is unavailable."); return; }
     const char* name=twoK && id==Home ? "CompuServe" : label(id);
+#if CIS_TARGET_ERA == 1995
+    if (id==prefs::ascii) name="Terminal Emulation";
+#endif
     status(name);
     HWND target=nullptr;
     for(HWND p=GetWindow(workspace,GW_CHILD);p;p=GetWindow(p,GW_HWNDNEXT)) {
@@ -618,6 +711,9 @@ void navigate(int id) {
         if (!target) {
             int w=id==Home ? (cim?506:650) : id==Go?395:id==Settings?550:485;
             int h=id==Home ? (cim?350:366) : id==Go?235:id==Settings?254:314;
+#if CIS_TARGET_ERA == 1995
+            if (id==prefs::ascii) { w=658; h=350; }
+#endif
             DWORD style=WS_VISIBLE|WS_CLIPCHILDREN|WS_SYSMENU|WS_CAPTION|WS_MAXIMIZEBOX|WS_MINIMIZEBOX|WS_THICKFRAME;
             if (id==Settings) style &= ~(WS_THICKFRAME|WS_MAXIMIZEBOX|WS_MINIMIZEBOX);
             target=CreateMDIWindowA(panelClass,name,style,
@@ -629,6 +725,9 @@ void navigate(int id) {
         }
     }
     if(!target) { status("Could not open the selected service."); return; }
+#if CIS_TARGET_ERA == 1995
+    if (prefs::viewing(target)) { prefs::showBuffer(false); return; }
+#endif
     HWND edit=GetDlgItem(target,field);
     if (edit) { SetFocus(edit); SendMessageA(edit,EM_SETSEL,0,-1); }
     else if (auto list=GetDlgItem(target,items)) SetFocus(list);
@@ -648,10 +747,14 @@ void action(int cmd) {
     case fixedFont:
         fixedWidth=!fixedWidth;
         CheckMenuItem(GetMenu(g_app.hwndMain),fixedFont,MF_BYCOMMAND|(fixedWidth?MF_CHECKED:MF_UNCHECKED));
+#if CIS_TARGET_ERA == 1995
+        prefs::applyFonts();
+#else
         for (HWND p=GetWindow(workspace,GW_CHILD);p;p=GetWindow(p,GW_HWNDNEXT))
             if (GetDlgItem(p,detail))
                 SendDlgItemMessageA(p,detail,WM_SETFONT,
                     reinterpret_cast<WPARAM>(fixedWidth?g_app.hFontMonoS:g_app.hFontUi),TRUE);
+#endif
         break;
     case Cascade: SendMessageA(workspace,WM_MDICASCADE,0,0); break;
     case Tile: SendMessageA(workspace,WM_MDITILE,0,0); break;
@@ -669,7 +772,7 @@ void action(int cmd) {
     }
 }
 
-HMENU menus(HMENU& windows) {
+HMENU menus(HMENU& windows,bool asciiMode=false) {
     HMENU bar=CreateMenu();
     using Item=std::pair<int,const char*>;
     auto group=[&](const char* name,std::initializer_list<Item> list) {
@@ -685,7 +788,7 @@ HMENU menus(HMENU& windows) {
     if (cim) {
         // WINCIM.EXE MAINMENU. Inactive commands keep their historical positions.
         constexpr int off=unavailable;
-        group("&File",{{off,"&New"},{off,"&Open..."},{off,"&Save"},{off,"Save &As..."},{0,nullptr},
+        HMENU file=group("&File",{{off,"&New"},{off,"&Open..."},{off,"&Save"},{off,"Save &As..."},{0,nullptr},
             {Print,"&Print\tCtrl+P"},{off,"Print Setup..."},{0,nullptr},{off,"&Connect..."},
             {off,"&Disconnect\tCtrl+D"},{0,nullptr},{off,"&Run\tCtrl+R"},{0,nullptr},{Quit,"E&xit\tAlt+F4"}});
         group("&Edit",{{off,"&Undo\tCtrl+Z"},{0,nullptr},{off,"Cu&t\tCtrl+X"},{Copy,"&Copy\tCtrl+C"},
@@ -696,21 +799,33 @@ HMENU menus(HMENU& windows) {
             {off,"What's &New..."},{off,"&Special Events..."},{News,"News &Headline..."},{0,nullptr},
             {off,"&Executive News ($)\tCtrl+E"},{Stocks,"&Quotes..."},{off,"Po&rtfolio..."},
             {Forecast,"&Weather..."},{0,nullptr},{Chat,"&CB Simulator"}});
+#if CIS_TARGET_ERA == 1995
+        HMENU special=nullptr;
+        if (asciiMode) {
+            ModifyMenuA(file,8,MF_BYPOSITION|MF_STRING,prefs::leave,"&Leave\tCtrl+L");
+            special=group("S&pecial",{{prefs::viewBuffer,"&View Buffer"},{prefs::viewTerminal,"View &Terminal"},
+                {off,"Record to &Printer"},{off,"Record in &File..."},{0,nullptr},
+                {prefs::setKeys,"Set Function &Keys..."},{prefs::clearBuffer,"&Clear Buffer"},
+                {Accounts,"&Connection Info..."},{0,nullptr},{Inbox,"&In-Basket..."},{Outbox,"&Out-Basket..."},
+                {Cabinet,"&Filing Cabinet...\tCtrl+F"},{Addresses,"Address &Book...\tCtrl+A"}});
+        } else {
         group("&Mail",{{off,"&Get New Mail"},{off,"Search &New Mail..."},{Write,"&Create/Send Mail..."},
             {off,"Send/&Receive All Mail..."},{off,"&Send File..."},{0,nullptr},{Inbox,"&In-Basket..."},
             {Outbox,"&Out-Basket..."},{Cabinet,"&Filing Cabinet...\tCtrl+F"},{Addresses,"&Address Book...\tCtrl+A"},
             {0,nullptr},{off,"Create Forum &Message..."},{0,nullptr},{off,"Member &Directory..."}});
-        HMENU special=group("S&pecial",{{Settings,"&Session Settings..."},{Accounts,"&Connection Info..."},
-            {off,"&Auto Pilot..."},{off,"&Terminal Emulation..."},{off,"&Rebuild Cabinet Indexes"},
+        special=group("S&pecial",{{Settings,"&Session Settings..."},{Accounts,"&Connection Info..."},
+            {off,"&Auto Pilot..."},{prefs::terminalQuery,"&Terminal Emulation..."},{off,"&Rebuild Cabinet Indexes"},
             {off,"&Forum Database..."},{0,nullptr},{off,"&InfoPlex..."},{off,"Session &Logging"},{off,"&Debug Mode"}});
-        HMENU prefs=CreatePopupMenu();
-        AppendMenuA(prefs,MF_STRING|MF_GRAYED,off,"&General...");
-#if CIS_TARGET_ERA == 1995
-        AppendMenuA(prefs,MF_STRING,mail::preferences,"&Mail...");
+        }
+        HMENU preferences=CreatePopupMenu();
+        AppendMenuA(preferences,MF_STRING,prefs::general,"&General...");
+        AppendMenuA(preferences,MF_STRING,mail::preferences,"&Mail...");
+        for (auto name:{"&Forums...","&News...","&CB Simulator..."})
+            AppendMenuA(preferences,MF_STRING|MF_GRAYED,off,name);
+        AppendMenuA(preferences,MF_STRING,prefs::termSettings,"&Terminal Emulation...");
+        AppendMenuA(preferences,MF_STRING,prefs::customize,"&Ribbon...");
+        InsertMenuA(special,asciiMode?8:2,MF_POPUP|MF_BYPOSITION,reinterpret_cast<UINT_PTR>(preferences),"&Preferences");
 #endif
-        for (auto name:{"&Forums...","&News...","&CB Simulator...","&Terminal Emulation...","&Ribbon..."})
-            AppendMenuA(prefs,MF_STRING|MF_GRAYED,off,name);
-        InsertMenuA(special,2,MF_POPUP|MF_BYPOSITION,reinterpret_cast<UINT_PTR>(prefs),"&Preferences");
         windows=group("&Window",{{Cascade,"&Cascade\tShift+F5"},{Tile,"&Tile\tShift+F4"},
             {arrangeIcons,"Arrange &Icons"},{CloseAll,"Close &All"}});
         group("&Help",{{Help,"&Contents"},{off,"&Search for Help on..."},{off,"&How to Use Help"},
@@ -739,10 +854,12 @@ void buildFrame(HWND hwnd,HMENU windows) {
                          0,0,0,0,hwnd,nullptr,g_app.hInst,nullptr);
     if (cim) {
         int x=119;
+        int slot=0;
         for (int id : ribbonIds) {
             if (id==Help) { button(hwnd,Help,"Help",2,1,39,39); continue; }
             if (id==Addresses) x+=10;
-            button(hwnd,id,id==browserButton?"Internet Browser":label(id),x,1,39,39);
+            int controlId=(id==Addresses || id==Quit)?id:430+slot++;
+            button(hwnd,controlId,id==browserButton?"Internet Browser":label(id),x,1,39,39);
             x+=40;
         }
     } else if (csi) {
@@ -842,6 +959,33 @@ void paintTerminal(HDC dc,RECT r) {
 
 LRESULT CALLBACK frameProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
     switch(msg) {
+#if CIS_TARGET_ERA == 1995
+    case prefs::refreshMenu: {
+        if (!workspace || !IsWindow(workspace)) return 0;
+        bool asciiMode=prefs::viewing(active());
+        HMENU current=GetMenu(hwnd);
+        if (asciiMode!=(GetMenuState(current,prefs::viewBuffer,MF_BYCOMMAND)!=UINT(-1))) {
+            HMENU windows=nullptr, bar=menus(windows,asciiMode);
+            auto old=reinterpret_cast<HMENU>(SendMessageA(workspace,WM_MDISETMENU,
+                reinterpret_cast<WPARAM>(bar),reinterpret_cast<LPARAM>(windows)));
+            if (old && old!=GetMenu(hwnd)) DestroyMenu(old);
+            current=GetMenu(hwnd);
+            CheckMenuItem(current,fixedFont,MF_BYCOMMAND|(fixedWidth?MF_CHECKED:MF_UNCHECKED));
+            DrawMenuBar(hwnd);
+        }
+        if (asciiMode) {
+            EnableMenuItem(current,prefs::viewBuffer,MF_BYCOMMAND|(prefs::screen.buffer?MF_GRAYED:MF_ENABLED));
+            EnableMenuItem(current,prefs::viewTerminal,MF_BYCOMMAND|(prefs::screen.buffer?MF_ENABLED:MF_GRAYED));
+        }
+        return 0;
+    }
+    case WM_CLOSE:
+        if (prefs::current.has(prefs::prompt) && !mail::session().drafts.empty() &&
+            MessageBoxA(hwnd,"There are messages in the Out-Basket. Closing this local session discards them. "
+                        "Do you still want to exit?","Unsent Messages",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)
+            return 0;
+        break;
+#endif
     case WM_GETMINMAXINFO:
         reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize=terminal?POINT{520,414}:POINT{700,508};
         return 0;
@@ -867,6 +1011,9 @@ LRESULT CALLBACK frameProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
     }
     case WM_COMMAND:
         if (LOWORD(w)<2000) {
+#if CIS_TARGET_ERA == 1995
+            if (prefs::slot(LOWORD(w))>=0) { action(prefs::command(LOWORD(w))); return 0; }
+#endif
             if (LOWORD(w)==address) return 0;
             if (LOWORD(w)==accept) goText(GetDlgItem(hwnd,address));
             else action(LOWORD(w)>=sidebar?LOWORD(w)-sidebar:LOWORD(w));
@@ -893,6 +1040,9 @@ LRESULT CALLBACK frameProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
 }
 
 bool shortcut(MSG& m) {
+#if CIS_TARGET_ERA == 1995
+    if ((m.message==WM_KEYDOWN || m.message==WM_SYSKEYDOWN) && prefs::handleKey(m,active())) return true;
+#endif
     if (m.message!=WM_KEYDOWN || terminal) return false;
     HWND focus=GetFocus(), panel=active();
     int key=static_cast<int>(m.wParam);
@@ -949,6 +1099,12 @@ int run(const std::string& args,int show) {
     if(!hwnd) return 1;
     buildFrame(hwnd,windows);
     if (!terminal && !workspace) { DestroyWindow(hwnd); return 1; }
+#if CIS_TARGET_ERA == 1995
+    prefs::load();
+    prefs::applyFonts();
+    prefs::applyRibbon();
+    if (prefs::current.has(prefs::maximize) && show!=SW_HIDE) show=SW_SHOWMAXIMIZED;
+#endif
     resizeFrame(hwnd);
     bool rejected=false;
     if (args.find("--built-in")==std::string::npos)
@@ -958,7 +1114,12 @@ int run(const std::string& args,int show) {
         SendMessageA(hwnd,WM_SETICON,ICON_BIG,reinterpret_cast<LPARAM>(localIcon));
     }
     ShowWindow(hwnd,show);
+#if CIS_TARGET_ERA == 1995
+    if (prefs::current.has(prefs::explore)) navigate(Home);
+    if ((args.empty() || args=="--built-in") && prefs::current.has(prefs::favorite)) navigate(Places);
+#else
     navigate(Home);
+#endif
     if (args.find("--forums")!=std::string::npos) navigate(Forums);
     if (args.find("--signon")!=std::string::npos) navigate(cim?Settings:Accounts);
     if (!args.empty() && args.front()=='+') {
@@ -976,6 +1137,9 @@ int run(const std::string& args,int show) {
         TranslateMessage(&m); DispatchMessageA(&m);
     }
     releaseIcons();
+#if CIS_TARGET_ERA == 1995
+    prefs::freeFonts();
+#endif
     DeleteObject(displayFont); DeleteObject(terminalFont);
     return 0;
 }

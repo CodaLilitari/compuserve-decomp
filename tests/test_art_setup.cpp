@@ -77,6 +77,14 @@ std::wstring run(Step action,bool change=false) {
 }
 
 int main() {
+    std::vector<Source> files(3,Source{L"Sample",L"*.dat",nullptr});
+    Choice win{L"WinCIM-2.0.1",L"",L"",files,false,{}};
+    CHECK(decode(win,L"A|B|C") && win.paths[2]==L"C");
+    CHECK(decode(win,L"A|B") && win.paths==Paths({L"A",L"B",L""}));
+    CHECK(decode(win,L"|") && win.paths==Paths(3));
+    CHECK(!decode(win,L"A") && !decode(win,L"A|B|C|D"));
+    win.profile=L"Another release";
+    CHECK(!decode(win,L"A|B"));
     wchar_t root[MAX_PATH]{};
     CHECK(GetWindowsDirectoryW(root,MAX_PATH)>0);
     match=std::wstring(root)+L"\\Example file \u00f8.dat";

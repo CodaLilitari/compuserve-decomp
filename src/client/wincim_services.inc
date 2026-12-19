@@ -44,6 +44,37 @@ PlacesList& favorites() {
     static PlacesList saved=load();
     return saved;
 }
+// Keep the existing Favorite Places value in insertion order and compatible
+// with earlier builds. The second value only tracks recent service keywords.
+std::vector<std::string>& recent() {
+    static std::vector<std::string> keys=[] {
+        std::vector<std::string> result;
+        char data[24000]{};
+        DWORD bytes=sizeof data;
+        if (RegGetValueA(HKEY_CURRENT_USER,profile,"Recent Places",RRF_RT_REG_SZ,
+                         nullptr,data,&bytes)!=ERROR_SUCCESS) return result;
+        std::string raw(data);
+        for (size_t i=0;i<raw.size() && result.size()<maxPlaces;) {
+            size_t end=raw.find('\n',i);
+            if (end==std::string::npos) break;
+            result.push_back(raw.substr(i,end-i));
+            i=end+1;
+        }
+        return result;
+    }();
+    return keys;
+}
+void visit(HWND h,const std::string& keyword) {
+    auto& keys=recent();
+    keys.erase(std::remove(keys.begin(),keys.end(),keyword),keys.end());
+    keys.insert(keys.begin(),keyword);
+    if (keys.size()>maxPlaces) keys.resize(maxPlaces);
+    std::string data;
+    for (auto& key:keys) data+=key+'\n';
+    if (RegSetKeyValueA(HKEY_CURRENT_USER,profile,"Recent Places",REG_SZ,data.c_str(),
+                        static_cast<DWORD>(data.size()+1))!=ERROR_SUCCESS)
+        MessageBoxA(h,"Recent order will last for this session only.","Favorite Places",MB_OK|MB_ICONWARNING);
+}
 void save(HWND owner) {
     std::string data;
     for (auto& f:favorites())
@@ -65,6 +96,7 @@ struct Prompt { int cmd; std::string query; };
 INT_PTR CALLBACK promptProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg==WM_INITDIALOG) {
         SetWindowLongPtrA(h,DWLP_USER,lp);
+        prefs::styleDialog(h);
         SetDlgItemTextA(h,10,reinterpret_cast<Prompt*>(lp)->query.c_str());
         SendDlgItemMessageA(h,10,EM_SETLIMITTEXT,80,0);
         return TRUE;
@@ -99,6 +131,7 @@ INT_PTR CALLBACK promptProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
 INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg==WM_INITDIALOG) {
         SetWindowLongPtrA(h,DWLP_USER,lp);
+        prefs::styleDialog(h);
         auto& f=*reinterpret_cast<Place*>(lp);
         for (int id:{305,306}) SendDlgItemMessageA(h,id,EM_SETLIMITTEXT,80,0);
         SetDlgItemTextA(h,305,f.name.c_str());
@@ -138,13 +171,31 @@ struct Directory {
 };
 
 int selected(HWND h,int id) {
-    return static_cast<int>(SendDlgItemMessageA(h,id,LB_GETCURSEL,0,0));
+    auto row=SendDlgItemMessageA(h,id,LB_GETCURSEL,0,0);
+    return row==LB_ERR?-1:static_cast<int>(SendDlgItemMessageA(h,id,LB_GETITEMDATA,row,0));
 }
 void list(HWND h,int id,const PlacesList& rows,int index) {
     SendDlgItemMessageA(h,id,LB_RESETCONTENT,0,0);
-    for (auto& row:rows)
-        SendDlgItemMessageA(h,id,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(row.name.c_str()));
-    if (!rows.empty()) SendDlgItemMessageA(h,id,LB_SETCURSEL,std::min(index,int(rows.size()-1)),0);
+    std::vector<int> order;
+    for (int i=0;i<int(rows.size());++i) order.push_back(i);
+    if (&rows==&favorites() && prefs::current.sort!=prefs::unsorted) {
+        auto& keys=recent();
+        std::stable_sort(order.begin(),order.end(),[&](int a,int b) {
+            if (prefs::current.sort==prefs::accesses) return rows[a].accesses>rows[b].accesses;
+            if (prefs::current.sort==prefs::alphabetic)
+                return lstrcmpiA(rows[a].name.c_str(),rows[b].name.c_str())<0;
+            return std::find(keys.begin(),keys.end(),rows[a].keyword) <
+                   std::find(keys.begin(),keys.end(),rows[b].keyword);
+        });
+    }
+    int selection=0;
+    for (int original:order) {
+        auto item=SendDlgItemMessageA(h,id,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(rows[original].name.c_str()));
+        if (item<0) continue;
+        SendDlgItemMessageA(h,id,LB_SETITEMDATA,item,original);
+        if (original==index) selection=static_cast<int>(item);
+    }
+    if (!rows.empty()) SendDlgItemMessageA(h,id,LB_SETCURSEL,selection,0);
 }
 void update(HWND h,Directory& d) {
     const int fav=d.searching?307:97;
@@ -164,13 +215,14 @@ void update(HWND h,Directory& d) {
 INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg==WM_INITDIALOG) {
         SetWindowLongPtrA(h,DWLP_USER,lp);
+        prefs::styleDialog(h);
         auto& d=*reinterpret_cast<Directory*>(lp);
         if (d.searching) {
             SetDlgItemTextA(h,306,d.topic.c_str());
             list(h,97,d.matches,0);
             if (d.matches.empty()) SetDlgItemTextA(h,306,"No local matches");
         }
-        list(h,d.searching?307:97,favorites(),0);
+        list(h,d.searching?307:97,favorites(),-1);
         update(h,d);
         return TRUE;
     }
@@ -195,6 +247,7 @@ INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         if (i<0 || i>=int(rows.size())) return TRUE;
         if (d.focused==fav) {
             if (rows[i].accesses<99999) ++rows[i].accesses;
+            visit(h,rows[i].keyword);
             save(h);
         }
         EndDialog(h,resolve(rows[i].keyword));
@@ -240,6 +293,8 @@ void open(int command) {
             if (answer==391) { p.cmd=Find; continue; }
             if (answer!=IDOK) return;
             if (p.cmd==Find) break;
+            if (normalize(p.query)=="ASCII") { navigate(prefs::ascii); return; }
+            if (normalize(p.query)=="HMI") { navigate(prefs::leave); navigate(Home); return; }
             int dest=resolve(p.query);
             if (dest && dest!=Quit && dest!=Go) {
                 if (dest==Places) { p.cmd=Places; break; }

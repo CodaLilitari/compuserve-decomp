@@ -27,6 +27,21 @@ struct Choice {
 
 // The value holds one absolute filename per slot. '|' cannot occur in a
 // Win32 filename. Empty slots mean that the corresponding built-in art is used.
+inline bool decode(Choice& c,const std::wstring& raw) {
+    size_t start=0;
+    c.paths.assign(c.inputs.size(),L"");
+    for (size_t i=0;i<c.inputs.size();++i) {
+        size_t end=raw.find(L'|',start);
+        // WinCIM gained an optional icon library. Keep its earlier two-file choices.
+        bool previous=end==std::wstring::npos && i==1 && c.inputs.size()==3 &&
+                      lstrcmpW(c.profile,L"WinCIM-2.0.1")==0;
+        if (!previous && (end==std::wstring::npos)!=(i+1==c.inputs.size())) return false;
+        c.paths[i]=raw.substr(start,end-start);
+        if (previous) return true;
+        if (end!=std::wstring::npos) start=end+1;
+    }
+    return true;
+}
 inline bool read(Choice& c) {
     HKEY k=nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER,key,0,KEY_QUERY_VALUE,&k)!=ERROR_SUCCESS) return false;
@@ -36,15 +51,7 @@ inline bool read(Choice& c) {
     RegCloseKey(k);
     if (result!=ERROR_SUCCESS || type!=REG_SZ || size<sizeof(wchar_t) ||
         size%sizeof(wchar_t) || data[size/sizeof(wchar_t)-1]) return false;
-    std::wstring raw(data);
-    size_t start=0;
-    for (size_t i=0;i<c.inputs.size();++i) {
-        size_t end=raw.find(L'|',start);
-        if ((end==std::wstring::npos)!=(i+1==c.inputs.size())) return false;
-        c.paths[i]=raw.substr(start,end-start);
-        if (end!=std::wstring::npos) start=end+1;
-    }
-    return true;
+    return decode(c,data);
 }
 inline bool save(const Choice& c,bool keep) {
     HKEY k=nullptr;
@@ -121,7 +128,7 @@ inline void populate(HWND h,Choice& c) {
         HWND edit=add(h,inputBase+i,L"EDIT",c.paths[i].c_str(),ES_AUTOHSCROLL|WS_TABSTOP,
                       12,y+12,254,15,WS_EX_CLIENTEDGE);
         SendMessageW(edit,EM_SETLIMITTEXT,MAX_PATH+1,0);
-        add(h,browseBase+i,L"BUTTON",i?L"Br&owse...":L"&Browse...",BS_PUSHBUTTON|WS_TABSTOP,271,y+11,59,17);
+        add(h,browseBase+i,L"BUTTON",i==2?L"Bro&wse...":i?L"Br&owse...":L"&Browse...",BS_PUSHBUTTON|WS_TABSTOP,271,y+11,59,17);
         y+=35;
     }
     add(h,message,L"STATIC",c.missing?

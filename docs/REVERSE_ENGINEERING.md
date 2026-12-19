@@ -15,6 +15,7 @@ The opt-in reader in `src/client/classic_ui.inc` uses offsets only after a full-
 | --- | ---: | --- |
 | WinCIM 2.0.1 disk 2 EXPLORE.LIB | 44,079 | `780250b98d08b926fd229b3f3aac54ab73bdc5c6190cc468060539ab74985fa3` |
 | WinCIM 2.0.1 unpacked WINCIM.EXE | 1,272,992 | `4a264525027b7b8351d5f764f62b1ddec6b09c7cbaa1ebefd7cd8a6528e76ea2` |
+| WinCIM 2.0.1 unpacked CIMICONS.DLL | 15,904 | `11a612a4034f6584e85726575edf0d83321b1a2e6a848c1f6306ff2c82e55a35` |
 
 The InstallShield v3 archive contains two uncompressed GIF87a members. File offsets 255 and 9,861 hold 9,606 and 34,097 bytes respectively. The banner uses the first 467 × 45 pixels of the 1868 × 180 image. The 424 × 276 sheet supplies four columns and three populated rows of 106 × 69. Row four is blank.
 
@@ -64,6 +65,26 @@ The matching English unpacked WINCIM.EXE listed [above](#local-wincim-201-artwor
 String tables 22 and 32 supply Low, Normal, High and the sensitivity labels. The two body fields share a rectangle. One has a horizontal scrollbar. The draft switch and reader use that distinction. The resources do not establish the runtime focus sequence, initialization, filing semantics or host delivery behavior.
 
 The original templates specify 8-point Helv. The rebuild uses 8-point MS Sans Serif, centered modal windows, standard list boxes, local captions and sample data. The cabinet's list is inset to avoid clipping the bottom edge. The folder reader changes the return label and mnemonic so Alt+F still opens File It. Address details use a plain information box. Native Win16 custom drawing, small indicator controls, host-only fields and long-term storage remain open.
+
+## WinCIM 2.0.1 preferences and terminal
+
+These are absolute hexadecimal file offsets in the same English WINCIM.EXE identified above. Dimensions are dialog units. The Win32 resources in `src/client/wincim_preferences.rc` reproduce the control groups, order and geometry. Centering, host font substitution and disabled states can differ.
+
+| Original resource | Offset | Size | Control evidence |
+| --- | --- | --- | --- |
+| GENERALPREFS | 110640 | 209 × 163 | 22 controls including initial desktop 401–402 and sort order 405–408 |
+| SET_FUNCTION_KEYS | 10F980 | 194 × 188 | 35 controls including labels 220–229 and definitions 200–209. Named SETFUNCTIONKEYS in the rebuild. |
+| SETFONTS | 110C80 | 120 × 84 | Seven categories 411–417 with Select and Defaults |
+| TERMPREFS | 110BA0 | 130 × 60 | Buffer lines and Strip High Bit, 501–502 |
+| TERMINAL_QUERY | 119E40 | 136 × 46 | Manual Connect checkbox and Connect, Cancel and Help |
+| CHANGERIBBON | 119F20 | 281 × 128 | Ten 26 × 26 buttons 101–110, icon list 123, Browse 124, activity list 125 and Default 126 |
+| TERMINALMENU | 10EC00 | Menu | File → Leave (Ctrl+L) and terminal-specific Special commands |
+| String blocks 43 and 44 | 11DC60 and 11DD20 | Text | Activity labels and duplicate activity warning |
+| String block 26 | 11C980 | Text | Unsent mail warnings |
+
+The optional Win16 CIMICONS.DLL contains RT_ICON IDs 1–16. The 32 × 32 four-bit icons and masks start at 0x0F20 in 752-byte slots through 0x3B30. After validating the full file, the reader passes individual image data to CreateIconFromResourceEx. It never loads the DLL as code.
+
+The WinCIM manual documents [the buffer and key definitions, printed pp. 80, 83–85](https://archive.computerhistory.org/resources/access/text/2024/06/102751645-05-01-acc.pdf#page=88), [General Preferences, pp. 132–133](https://archive.computerhistory.org/resources/access/text/2024/06/102751645-05-01-acc.pdf#page=140) and [ribbon assignment, p. 139](https://archive.computerhistory.org/resources/access/text/2024/06/102751645-05-01-acc.pdf#page=147). The manual describes an earlier edition. Use the release resources for exact labels and dimensions. The 15 activities, sample pages, input handling, font limits, defaults and profile storage in this reconstruction need comparison with a running 2.0.1 installation.
 
 ## CompuServe 3.0.1 and 2000 artwork
 

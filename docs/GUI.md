@@ -4,20 +4,20 @@ Start any client with no arguments. The applications run the project's small dem
 
 ## Artwork on first launch
 
-![Choose either or both WinCIM files](screenshots/desktop-setup.png)
+![Choose any combination of the three WinCIM files](screenshots/desktop-setup.png)
 
 On the first launch of each graphical client, click **Browse** for a file from your original installation or disk, then **Use selected artwork**. You can also paste a full path. Keep these files in a separate folder on a local drive. No original program is started. The client checks the exact file size and SHA-256 before reading images into memory.
 
 | Version | Files to select | What changes |
 | --- | --- | --- |
-| WinCIM 2.0.1 | Disk 2 `EXPLORE.LIB`, installed `WINCIM.EXE`, or both | The archive provides the banner and twelve Explore tiles. The executable provides ribbon and title icons. |
+| WinCIM 2.0.1 | Disk 2 `EXPLORE.LIB`, installed `WINCIM.EXE` and optional `CIMICONS.DLL` in any combination | The archive provides the banner and twelve Explore tiles. The executable provides ribbon and title icons. The library adds 16 choices to Customize Ribbon. |
 | CompuServe 3.0.1 | `WINCIMR.DLL` | Startup picture, Home Desktop label and six two-state sidebar buttons |
 | CompuServe 2000 v5.0 | `resource.dll` | Startup picture and application icon |
 | VIDTEX 4.1 | No file needed | The terminal and RLE page have no optional artwork prompt. |
 
 Choose **Use built-in artwork** to continue without originals. **Decide later** or Esc does this for one session. **Remember my choice on this PC** stores only the selected paths or a built-in preference in the current Windows profile under `HKCU\Software\CodaLilitari\ClassicClients\Artwork`. Each release has a separate setting. If a saved file changes or disappears the client asks again. In **Help → Artwork**, confirm a new choice for the next launch, choose **Reset and ask on next launch** to forget the saved choice or cancel to leave it untouched.
 
-For testing, `--built-in` ignores preferences and explicit paths for one launch. `WINCIM_EXPLORE_LIB` and `WINCIM_ICON_SOURCE`, `CS3_RESOURCE_FILE` or `CS2000_RESOURCE_FILE` override the saved selection. With these set, `--check-artwork` checks the expected inputs without an interactive window or service. The WinCIM test requires both files. See the [resource tables](REVERSE_ENGINEERING.md#local-wincim-201-artwork). Keep the original files and any images displaying them out of commits.
+For testing, `--built-in` ignores preferences and explicit paths for one launch. `WINCIM_EXPLORE_LIB`, `WINCIM_ICON_SOURCE` and `WINCIM_ICON_LIBRARY`, `CS3_RESOURCE_FILE` or `CS2000_RESOURCE_FILE` override the saved selection. With these set, `--check-artwork` checks the expected inputs without an interactive window or service. The WinCIM test requires EXPLORE.LIB and WINCIM.EXE and checks the optional icon library if supplied. Previously saved two-file choices still work. See the [resource tables](REVERSE_ENGINEERING.md#local-wincim-201-artwork). Keep the original files and any images displaying them out of commits.
 
 ## WinCIM 2.0.1
 
@@ -69,6 +69,30 @@ Try this with the built-in sample message. **Drafts, folders, mail preferences a
 
 [WinCIM dialog measurements](REVERSE_ENGINEERING.md#wincim-201-mail-and-filing-cabinet) and the [release checklist](GUI_PARITY.md) distinguish measured controls from the local behavior. The controls use 8-point MS Sans Serif with host font substitution. These screenshots were captured from the rebuilt x86 client with `--built-in`, in Wine 10 on a 960 × 640 Xvfb desktop at 96 DPI.
 
+### Desktop preferences and Terminal Emulation
+
+Start `wincim.exe --built-in` and open **Special → Preferences** (Alt+P, P). The artwork switch leaves your other desktop preferences in effect.
+
+1. Under **General**, choose **Alphabetic**, confirm with **OK** and open **Services → Favorite Places**. Try **Accesses**, **Last Accessed** or **None** to change the order without rewriting your list. The preview tracks visits by keyword. Check **Favorite Places** and **Keep Window Maximized** and restart to see both changes.
+2. In **General → Set Function Keys**, enter `Weather` and `GO WEATHER^M` beside Alt+1. Type the caret and the M. Confirm both dialogs. The label and definition last for this session. **Set Fonts** opens the screen font categories. Choose a category and **Select** to open the system font dialog. Use **Defaults** to restore the preview fonts.
+3. In **Preferences → Ribbon**, select an icon and an activity, then click one of the ten buttons at the top. Try assigning Terminal Emulation to the first button. The same picture can appear twice. A second copy of an activity triggers a warning. Use **Default** to undo custom assignments and **OK** to apply. **Browse** here reads a matching `CIMICONS.DLL` for the session. Choose it under **Help → Artwork** to have it available on future launches. If the library is absent the slot uses its standard icon.
+4. **Special → Terminal Emulation → Connect** opens the sample TOP menu. You can also press Ctrl+G and enter `ASCII`. Press Alt+1 for Weather, enter a menu number at TOP, or type `GO HMI` and press Enter to return to Explore. Ctrl+L closes the terminal. Everything runs locally.
+5. In **Preferences → Terminal Emulation**, set **Number of Buffer Lines** to 3. Reopen the terminal and choose **Special → View Buffer**. The editable buffer retains the last three lines. Try **Clear Buffer** and **View Terminal**. Restore the preview default of 200 when done.
+6. With **Prompt for Unsent Msgs** enabled, put a draft in the Out-Basket and close WinCIM. **No** keeps the preview open. Exiting discards the session's drafts.
+
+| Desktop controls | Running examples |
+| --- | --- |
+| ![Special menu](screenshots/desktop-preferences.png) | ![General Preferences](screenshots/desktop-general.png) |
+| ![Function Key Settings](screenshots/desktop-keys.png) | ![Fonts](screenshots/desktop-fonts.png) |
+| ![Alphabetical Favorite Places](screenshots/desktop-sorted.png) | ![Initial Desktop](screenshots/desktop-startup.png) |
+| ![Customize Ribbon](screenshots/desktop-ribbon.png) | ![Duplicate activity](screenshots/desktop-duplicate.png) |
+| ![Terminal Preferences](screenshots/desktop-terminal-prefs.png) | ![Terminal Emulation](screenshots/desktop-terminal-query.png) |
+| ![Weather from Alt+1](screenshots/desktop-terminal.png) | ![Terminal commands](screenshots/desktop-terminal-menu.png) |
+| ![Three-line buffer](screenshots/desktop-buffer.png) | ![Unsent Messages](screenshots/desktop-unsent.png) |
+| ![12-point terminal text after a corner drag](screenshots/desktop-terminal-resized.png) | ![Double-click on the mode bar](screenshots/desktop-terminal-mode.png) |
+
+Desktop options, screen fonts, terminal settings and ribbon assignments use the **Desktop v1** value under the same Windows profile key as Favorite Places. Key definitions accept labels of up to eight characters and text up to 80 characters. Only a trailing `^M` submits a command. Use sample text. There is no modem, host session, script interpreter, printer or file capture. Some controls are disabled. See the [measurements and manual references](REVERSE_ENGINEERING.md#wincim-201-preferences-and-terminal) for differences from the original.
+
 ## The other desktops
 
 | Program | Operation | Preview |
@@ -90,6 +114,12 @@ A separate isolated Wine 10 run at 960 × 640 exercised all seven Services dialo
 ### WinCIM mail regression test
 
 Build `test_wincim_mail` explicitly in the Win32 build tree and run `test_wincim_mail.exe` on an isolated desktop. It drives the real mail templates with synthetic data, including a long two-line draft, a recipient, a cancelled option change, a reopened fixed-line message, new folder creation during filing, copy, move and auto-filing with a per-draft override. It needs no original media. A separate Wine 10 run of the client used the menu accelerators, mouse on the ribbon and Forward button, Enter, Esc, Ctrl+F and a cabinet corner drag. The sample draft retained two recipients and both lines when reopened.
+
+### WinCIM preferences regression test
+
+Build the optional Win32 target `test_wincim_preferences` and run `test_wincim_preferences.exe`. It checks the named resources, invalid settings, duplicate activities, image fallback and fixed ribbon commands. Run `test_art_setup.exe` for compatibility with earlier two-file choices.
+
+The x86 rebuild ran on Wine 10 in an isolated 960 × 640 Xvfb desktop at a 96 DPI target. Menu accelerators, Tab and Enter opened the options and assigned Alt+1. The system font dialog opened and cancelled. Another run selected a 12-point terminal font and dragged the lower-right corner inward. Clicking Weather still submitted the assigned command. Double-clicking the mode bar switched to the editable buffer. Long lines scroll horizontally. Mouse assignment changed the first ribbon button to open Terminal Emulation, and Default restored the original sequence. Tests exercised the duplicate warning, alphabetical display, startup after restart, the Weather key, buffer limits, clearing, Ctrl+L, GO HMI and the exit prompt. A separate run drove Help → Artwork by entering just the library path and counted the icon list in the running dialog across three launches. Built-in, saved library and restored built-in showed 10, 26 and 10 choices respectively. The public images use the built-in drawings only. Native Windows interaction, font metrics and high DPI remain unverified.
 
 ### Artwork setup regression test
 

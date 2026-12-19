@@ -44,6 +44,9 @@ Mailbox& session() {
 
 template<class T> T& state(HWND h,UINT msg,LPARAM lp) {
     if (msg==WM_INITDIALOG) SetWindowLongPtrA(h,DWLP_USER,lp);
+#if CIS_TARGET_ERA == 1995
+    if (msg==WM_INITDIALOG) prefs::styleDialog(h);
+#endif
     return *reinterpret_cast<T*>(GetWindowLongPtrA(h,DWLP_USER));
 }
 template<class T> INT_PTR dialog(HWND h,const char* name,DLGPROC proc,T& data) {
@@ -366,6 +369,9 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         text(h,215,letter.subject);
         letter.body=editLines(letter.body);
         showBody(h,c);
+#if CIS_TARGET_ERA == 1995
+        prefs::setFont(GetDlgItem(h,88),prefs::editFixed);
+#endif
         c.ready=true;
         SetFocus(GetDlgItem(h,letter.subject.empty()?215:c.bodyId()));
         return FALSE;
@@ -442,6 +448,9 @@ INT_PTR CALLBACK readProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
             ShowWindow(GetDlgItem(h,97),SW_SHOWNA);
         }
         text(h,letter.fixed?97:87,editLines(letter.body));
+#if CIS_TARGET_ERA == 1995
+        if (letter.fixed) prefs::setFont(GetDlgItem(h,97),prefs::editFixed);
+#endif
         text(h,280,importance[letter.importance]);
         text(h,244,sensitivity[letter.sensitivity]);
         CheckDlgButton(h,241,letter.receipt?BST_CHECKED:BST_UNCHECKED);
@@ -501,6 +510,9 @@ INT_PTR CALLBACK basketProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     int folder=state<int>(h,msg,lp);
     if (msg==WM_INITDIALOG) {
         int stop=109;
+#if CIS_TARGET_ERA == 1995
+        prefs::setFont(GetDlgItem(h,99),prefs::listFixed);
+#endif
         SendDlgItemMessageA(h,99,LB_SETTABSTOPS,1,reinterpret_cast<LPARAM>(&stop));
         if (folder>=0) SetWindowTextA(h,("Filing Cabinet - "+session().folders[folder].name).c_str());
         if (folder==outgoing) SetWindowTextA(h,"Out-Basket - local drafts");

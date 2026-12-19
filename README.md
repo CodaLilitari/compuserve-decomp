@@ -33,6 +33,12 @@ See the [per-release GUI checklist](docs/GUI_PARITY.md) and [WinCIM mail walkthr
 | --- | --- |
 | ![Reading sample mail](docs/screenshots/desktop-read.png) | ![Editing a local reply](docs/screenshots/desktop-compose.png) |
 
+Use [WinCIM desktop preferences](docs/GUI.md#desktop-preferences-and-terminal-emulation) to customize the ribbon or assign Alt+1 to a local Weather command. The artwork window also accepts the optional 2.0.1 `CIMICONS.DLL` for 16 extra icons.
+
+| Customize Ribbon | Terminal Emulation |
+| --- | --- |
+| ![Choose an icon, activity and slot](docs/screenshots/desktop-ribbon.png) | ![Weather opened with Alt+1](docs/screenshots/desktop-terminal.png) |
+
 Start any client without arguments for the interactive interface. The [desktop guide](docs/GUI.md) covers navigation, historical evidence, limitations, and optional local artwork for all three graphical clients. The demo runs on loopback. The original engineering views remain available under [diagnostics](docs/SCREENSHOTS.md).
 
 | WinCIM 2.0.1 | CompuServe 3.0.1 |
