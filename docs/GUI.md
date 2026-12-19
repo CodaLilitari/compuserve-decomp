@@ -33,6 +33,22 @@ The Explore Services window is a native MDI child. Move it aside, select a servi
 
 The [WinCIM manual](https://archive.computerhistory.org/resources/access/text/2024/06/102751645-05-01-acc.pdf#page=20) describes the ribbon on printed page 12, Go on page 26 and session settings on pages 73–74. The [2.0.1 screenshot on slide 66](https://2023.apricot.net/assets/files/APPS314/satellitebroadbandfo_1677547360.pdf#page=66) shows the Explore window and toolbar. The version-specific menu and resource tables and the twelve sections in the local 2.0.1 media resolve differences between the editions.
 
+### Services and Favorite Places
+
+| Services menu | Go |
+| --- | --- |
+| ![Services in the original menu order](screenshots/desktop-menu.png) | ![Go dialog with Service field](screenshots/desktop-go.png) |
+| **Search Results** | **Favorite Places** |
+| ![Find news and manage favorites](screenshots/desktop-results.png) | ![Favorite Places and editing buttons](screenshots/desktop-places.png) |
+
+- Press **Ctrl+G**, type `MAIL`, then press Enter. An unknown keyword opens **Go Failure**. Correct the name there or choose **Find** to search the local directory. Help explains the local commands.
+- Open **Services → Find**, enter `news` and press Enter. Double-click a result or use **Go**. **Add** saves a result in the right column. **Remove** asks for confirmation and leaves the service itself available.
+- In **Services → Favorite Places**, add a description and a local service keyword, such as `WEATHER`. Use **Change** to rename the entry or change the destination. Opening it with **Go** counts an access. **Delete** removes the selected favorite after confirmation.
+- The list and counts persist in the Windows user's `HKCU\Software\CodaLilitari\ClassicClients\WinCIM-2.0.1` key. The initial entries come from the sample service. The client leaves original data files alone. This preview supports 256 favorites and uses the system character set.
+- **Ctrl+T** switches the service detail panes between fixed and proportional text. **Window → Arrange Icons** arranges minimized child windows. Unavailable commands are dimmed. Use `FORUMS` or `GRAPHICS` in Go to open those local services.
+
+The [resource measurements](REVERSE_ENGINEERING.md#wincim-201-services) establish relative positions, order and dimensions. Dialog centering, help wording, validation, access counts, search results and favorite storage are local implementation choices. The directory searches titles and keywords in the sample catalog. It cannot search the historical host.
+
 ## The other desktops
 
 | Program | Operation | Preview |
@@ -45,9 +61,11 @@ The [February 1997 PC World review, printed page 92](https://vintageapple.org/pc
 
 ## Limits and checks
 
-The menu subset, typography, dialogs and content are incomplete. Host window chrome and fonts vary. Geometry targets 96 DPI. Several categories share the small set of local services. Internet, Sports and Shopping report unavailable content. Printing and composing mail are disabled. There is no web browsing, external messaging or completed offline task processor. The earlier engineering presentations are available with `--diagnostics`, including `--diagnostics --signon` and `--diagnostics --forums`.
+Some menus, typography, dialogs and content remain incomplete. Host window chrome and fonts vary. Geometry targets 96 DPI. Several categories share the small set of local services. Internet, Sports and Shopping report unavailable content. Printing and composing mail are disabled. There is no web browsing, external messaging or completed offline task processor. The earlier engineering presentations are available with `--diagnostics`, including `--diagnostics --signon` and `--diagnostics --forums`.
 
 The portable service catalog test covers category order, aliases and invalid input. Under Wine 10 on an isolated 960 × 640 display, tests opened News & Weather by mouse, used Ctrl+G and MAIL, opened the cabinet, inspected session settings, selected the CSi Mail Center, and displayed the VIDTEX RLE page. WinCIM loaded the local ribbon and tiles and rejected a same-sized mismatched archive. The UI captures shown here use the built-in drawings. The first-run test rejected an altered archive. Reopening Help allowed the two WinCIM paths to be saved and reused, then replaced with built-in artwork. Direct file entry also loaded the 3.0.1 sidebar and 2000 icon. Native Windows checks cover the noninteractive artwork readers only.
+
+A separate isolated Wine 10 run at 960 × 640 exercised all seven Services dialogs. A bad service name went to Go Failure, then to Find and Search Results. A new Weather favorite was renamed and opened. After restart its saved title and one access were visible in Change. Confirmed deletion, adding and removing a search result, and opening MAIL and PLACES through Go also worked.
 
 ### Artwork setup regression test
 

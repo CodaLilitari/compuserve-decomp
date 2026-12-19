@@ -13,7 +13,8 @@ HWND workspace = nullptr, tips = nullptr;
 HFONT displayFont = nullptr, terminalFont = nullptr;
 cis::ImageRGBA tiles[12], header;
 bool hasArt = false;
-constexpr int browserButton=409;
+constexpr int browserButton=409, arrangeIcons=410, fixedFont=411, unavailable=412;
+bool fixedWidth=false;
 constexpr int ribbonIds[]={Help,Places,Find,Home,Go,Stocks,Forecast,Inbox,Outbox,Cabinet,browserButton,Addresses,Quit};
 HICON ribbonIcons[std::size(ribbonIds)]{};
 HICON localIcon=nullptr;
@@ -348,6 +349,10 @@ std::string input(HWND edit) {
     return data;
 }
 
+#if CIS_TARGET_ERA == 1995
+#include "wincim_services.inc"
+#endif
+
 void selectRow(HWND panel, View& v, bool open) {
     int idx=static_cast<int>(SendDlgItemMessageA(panel,items,LB_GETCURSEL,0,0));
     if (idx<0 || static_cast<size_t>(idx)>=v.visible.size()) return;
@@ -475,6 +480,8 @@ void createPanel(HWND panel,View& v) {
         SendMessageA(list,WM_SETFONT,reinterpret_cast<WPARAM>(twoK && v.id==Home?g_app.hFontBold:g_app.hFontUi),0);
         if (v.id!=Go && v.id!=Places && v.id!=Find && v.id!=MainMenu && v.id!=Channels)
             control(panel,detail,"EDIT","",WS_TABSTOP|WS_VSCROLL|ES_MULTILINE|ES_READONLY,0,0,1,1,WS_EX_CLIENTEDGE);
+        if (cim && fixedWidth && GetDlgItem(panel,detail))
+            SendDlgItemMessageA(panel,detail,WM_SETFONT,reinterpret_cast<WPARAM>(g_app.hFontMonoS),TRUE);
         v.rows=contents(v.id);
         if (twoK && v.id==Home) {
             for(auto& row:v.rows) {
@@ -580,6 +587,9 @@ HWND active() {
 void navigate(int id) {
     if (id==Quit) { PostMessageA(g_app.hwndMain,WM_CLOSE,0,0); return; }
     if (terminal) { termPage=id; InvalidateRect(g_app.hwndMain,nullptr,FALSE); return; }
+#if CIS_TARGET_ERA == 1995
+    if (id==Go || id==Find || id==Places) { services::open(id); return; }
+#endif
     if (csi && id==Home) id=Cabinet;
     if (id==Start) id=Home;
     if (!id) { status("This service is unavailable."); return; }
@@ -630,6 +640,15 @@ void action(int cmd) {
         if (!lstrcmpiA(cls,"Edit")) SendMessageA(edit,cmd==Copy?WM_COPY:EM_SETSEL,0,-1);
         break;
     }
+    case arrangeIcons: SendMessageA(workspace,WM_MDIICONARRANGE,0,0); break;
+    case fixedFont:
+        fixedWidth=!fixedWidth;
+        CheckMenuItem(GetMenu(g_app.hwndMain),fixedFont,MF_BYCOMMAND|(fixedWidth?MF_CHECKED:MF_UNCHECKED));
+        for (HWND p=GetWindow(workspace,GW_CHILD);p;p=GetWindow(p,GW_HWNDNEXT))
+            if (GetDlgItem(p,detail))
+                SendDlgItemMessageA(p,detail,WM_SETFONT,
+                    reinterpret_cast<WPARAM>(fixedWidth?g_app.hFontMonoS:g_app.hFontUi),TRUE);
+        break;
     case Cascade: SendMessageA(workspace,WM_MDICASCADE,0,0); break;
     case Tile: SendMessageA(workspace,WM_MDITILE,0,0); break;
     case CloseAll:
@@ -653,25 +672,55 @@ HMENU menus(HMENU& windows) {
         HMENU menu=CreatePopupMenu();
         for(auto& [cmd,title]:list) {
             UINT flags=cmd ? MF_STRING : MF_SEPARATOR;
-            if (cmd==Write || cmd==Print) flags|=MF_GRAYED;
+            if (cmd==Write || cmd==Print || cmd==unavailable) flags|=MF_GRAYED;
             AppendMenuA(menu,flags,cmd,title);
         }
         AppendMenuA(bar,MF_POPUP,reinterpret_cast<UINT_PTR>(menu),name);
         return menu;
     };
+    if (cim) {
+        // WINCIM.EXE MAINMENU. Inactive commands keep their historical positions.
+        constexpr int off=unavailable;
+        group("&File",{{off,"&New"},{off,"&Open..."},{off,"&Save"},{off,"Save &As..."},{0,nullptr},
+            {Print,"&Print\tCtrl+P"},{off,"Print Setup..."},{0,nullptr},{off,"&Connect..."},
+            {off,"&Disconnect\tCtrl+D"},{0,nullptr},{off,"&Run\tCtrl+R"},{0,nullptr},{Quit,"E&xit\tAlt+F4"}});
+        group("&Edit",{{off,"&Undo\tCtrl+Z"},{0,nullptr},{off,"Cu&t\tCtrl+X"},{Copy,"&Copy\tCtrl+C"},
+            {off,"&Paste\tCtrl+V"},{off,"Clear\tDel"},{SelectAll,"Select &All"},{0,nullptr},
+            {off,"C&opy To..."},{off,"Paste &From..."},{0,nullptr},{fixedFont,"Fi&xed Font\tCtrl+T"}});
+        group("&Services",{{Places,"Favorite &Places..."},{Find,"&Find..."},{0,nullptr},
+            {Home,"E&xplore..."},{Go,"&Go...\tCtrl+G"},{0,nullptr},{off,"&Internet Browser"},{0,nullptr},
+            {off,"What's &New..."},{off,"&Special Events..."},{News,"News &Headline..."},{0,nullptr},
+            {off,"&Executive News ($)\tCtrl+E"},{Stocks,"&Quotes..."},{off,"Po&rtfolio..."},
+            {Forecast,"&Weather..."},{0,nullptr},{Chat,"&CB Simulator"}});
+        group("&Mail",{{off,"&Get New Mail"},{off,"Search &New Mail..."},{Write,"&Create/Send Mail..."},
+            {off,"Send/&Receive All Mail..."},{off,"&Send File..."},{0,nullptr},{Inbox,"&In-Basket..."},
+            {Outbox,"&Out-Basket..."},{Cabinet,"&Filing Cabinet...\tCtrl+F"},{Addresses,"&Address Book...\tCtrl+A"},
+            {0,nullptr},{off,"Create Forum &Message..."},{0,nullptr},{off,"Member &Directory..."}});
+        HMENU special=group("S&pecial",{{Settings,"&Session Settings..."},{Accounts,"&Connection Info..."},
+            {off,"&Auto Pilot..."},{off,"&Terminal Emulation..."},{off,"&Rebuild Cabinet Indexes"},
+            {off,"&Forum Database..."},{0,nullptr},{off,"&InfoPlex..."},{off,"Session &Logging"},{off,"&Debug Mode"}});
+        HMENU prefs=CreatePopupMenu();
+        for (auto name:{"&General...","&Mail...","&Forums...","&News...","&CB Simulator...","&Terminal Emulation...","&Ribbon..."})
+            AppendMenuA(prefs,MF_STRING|MF_GRAYED,off,name);
+        InsertMenuA(special,2,MF_POPUP|MF_BYPOSITION,reinterpret_cast<UINT_PTR>(prefs),"&Preferences");
+        windows=group("&Window",{{Cascade,"&Cascade\tShift+F5"},{Tile,"&Tile\tShift+F4"},
+            {arrangeIcons,"Arrange &Icons"},{CloseAll,"Close &All"}});
+        group("&Help",{{Help,"&Contents"},{off,"&Search for Help on..."},{off,"&How to Use Help"},
+            {0,nullptr},{off,"CompuServe &Directory"},{About,"&About CIM..."},{0,nullptr},{artwork,"Art&work..."}});
+        return bar;
+    }
     group("&File",{{Accounts,"Connection &Info..."},{Print,"&Print..."},{0,nullptr},{Quit,"E&xit\tAlt+F4"}});
     group("&Edit",{{Copy,"&Copy\tCtrl+C"},{SelectAll,"Select &All"}});
     if (csi) group("&Access",{{Go,"&Go...\tCtrl+G"},{Places,"Favorite &Places..."},{Find,"&Find..."}});
-    group("&Services",{{Places,"Favorite &Places..."},{Find,"&Find..."},{Home,cim?"E&xplore...":"&Home Desktop"},
+    group("&Services",{{Places,"Favorite &Places..."},{Find,"&Find..."},{Home,"&Home Desktop"},
         {Go,"&Go...\tCtrl+G"},{0,nullptr},{News,"News &Headlines..."},{Stocks,"&Quotes..."},{Forecast,"&Weather..."},
         {Chat,"&CB Simulator"},{Forums,"F&orums..."},{Graphic,"&Graphics..."}});
     group("&Mail",{{Write,"&Create/Send Mail..."},{Inbox,"&In-Basket..."},{Outbox,"&Out-Basket..."},
         {Cabinet,"&Filing Cabinet...\tCtrl+F"},{Addresses,"&Address Book...\tCtrl+A"}});
-    if (cim) group("S&pecial",{{Settings,"&Session Settings..."},{Accounts,"&Connection Info..."}});
     if (csi) group("&Window",{{Cabinet,"&Filing Cabinet"},{Tasks,"&To-Do List"},{Forums,"Forum &Desktop"},
         {Chat,"&Chat Desktop"},{News,"&News Desktop"}});
     else windows=group("&Window",{{Cascade,"&Cascade\tShift+F5"},{Tile,"&Tile\tShift+F4"},{CloseAll,"Close &All"}});
-    group("&Help",{{Help,"&Contents\tF1"},{artwork,"Art&work..."},{About,cim?"&About CIM...":"&About CompuServe..."}});
+    group("&Help",{{Help,"&Contents\tF1"},{artwork,"Art&work..."},{About,"&About CompuServe..."}});
     return bar;
 }
 
@@ -842,6 +891,7 @@ bool shortcut(MSG& m) {
     if (key==VK_F1) { navigate(Help); return true; }
     if (key==VK_ESCAPE && panel) { closePanel(panel); return true; }
     if (GetKeyState(VK_CONTROL)<0) {
+        if (cim && key=='T') { action(fixedFont); return true; }
         if (key=='G') { navigate(Go); return true; }
         if (key=='F') { navigate(Cabinet); return true; }
         if (key=='A') {

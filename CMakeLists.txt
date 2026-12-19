@@ -99,6 +99,8 @@ if(WIN32)
         target_link_options(${_ename} PRIVATE ${CIS_WIN32_LINK_FLAGS})
     endforeach()
 
+    target_sources(wincim PRIVATE src/client/wincim_services.rc)
+
     add_executable(wcs2000 WIN32 src/client/multi_era_ui.cpp)
     target_compile_definitions(wcs2000 PRIVATE CIS_TARGET_ERA=1999)
     target_link_libraries(wcs2000 PRIVATE cis_core ws2_32 comctl32 user32 gdi32 bcrypt comdlg32 advapi32)

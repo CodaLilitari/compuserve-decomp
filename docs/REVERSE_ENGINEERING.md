@@ -27,6 +27,23 @@ The NE resource table maps the following RT_ICON identifiers to 768-byte slots. 
 | Quotes, Weather, In-Basket, Out-Basket | 18, 19, 20, 21 | 1243A0, 1246A0, 1249A0, 124CA0 |
 | Filing Cabinet, Internet Browser, Address Book, Exit | 22, 23, 115, 33 | 124FA0, 1252A0, 1366A0, 1270A0 |
 
+## WinCIM 2.0.1 Services
+
+The verified WINCIM.EXE above supplies the following named NE resources. File positions are absolute. Measurements come from the Win16 menu and dialog templates. The rebuild uses independently written [Win32 controls](../src/client/wincim_services.rc) and [handlers](../src/client/wincim_services.inc). Its operation does not require the original executable.
+
+| Resource | File position | Width × height in dialog units | Evidence |
+| --- | --- | --- | --- |
+| MAINMENU | `0x10D460` | — | File, Edit, Services, Mail, Special, Window and Help, with Preferences submenu |
+| ADDFAVORITE | `0x1175A0` | 188 × 58 | Description and service edits 305 and 306 |
+| FINDBOX | `0x117680` | 150 × 44 | Topic control 10 and three buttons |
+| FINDRESULTS | `0x117720` | 274 × 117 | Results and favorites lists 97 and 307, Add and Remove 303 and 304 |
+| GOTOBOX | `0x117820` | 211 × 44 | Service field 10, OK, Cancel and Help |
+| HMIERROR | `0x1178C0` | 206 × 67 | Retry field 10 and Find button 391 |
+| OPENFAVORITE | `0x1179A0` | 188 × 58 | Two edits and access count 104 |
+| FAVORITEPLACES | `0x117AA0` | 190 × 93 | List 97 with Go, Add, Change, Delete and Close |
+
+The FIND and GO group icons at `0xFD7C0` and `0xFD800` name RT_ICON 15 and 17. The controls reuse those verified handles when provided. Templates specify 8-point Helv. The Win32 version uses 8-point MS Sans Serif, system fonts and centered modal dialogs. Favorite Places originally has a distinct window style. Context-specific menu variants, host responses and original database persistence remain unverified.
+
 ## CompuServe 3.0.1 and 2000 artwork
 
 The original PE resource directories identify these images. The reader accepts only the following complete files. Offsets are absolute byte positions. Addresses are preferred VAs from the image base and resource entry.
