@@ -27,6 +27,25 @@ The NE resource table maps the following RT_ICON identifiers to 768-byte slots. 
 | Quotes, Weather, In-Basket, Out-Basket | 18, 19, 20, 21 | 1243A0, 1246A0, 1249A0, 124CA0 |
 | Filing Cabinet, Internet Browser, Address Book, Exit | 22, 23, 115, 33 | 124FA0, 1252A0, 1366A0, 1270A0 |
 
+## CompuServe 3.0.1 and 2000 artwork
+
+The original PE resource directories identify these images. The reader accepts only the following complete files. Offsets are absolute byte positions. Addresses are preferred VAs from the image base and resource entry.
+
+| Input | Bytes | SHA-256 |
+| --- | ---: | --- |
+| 3.0.1 WINCIMR.DLL | 3,469,824 | `67f35be17b5e8fb9add9497f20a9df90dea62d5013423e543459040196a9742a` |
+| 2000 v5.0 resource.dll | 479,232 | `cfe375012a2103de524448a7de75d18b774860e6eea4f9da48b91e2556850677` |
+
+| Module and resource | File offset | VA | Use |
+| --- | ---: | --- | --- |
+| WINCIMR.DLL IDLABEL | 1735772 | `0x122DB65C` | 99 × 22 Home Desktop label |
+| WINCIMR.DLL IDSIDE0 through IDSIDE5 | 1990568 + 14676 × index | `0x123199A8` through `0x1232B84C` | Six 252 × 54 strips. The left 126 pixels show the resting state and the right 126 the pressed state. |
+| WINCIMR.DLL SPLSH2 | 2941636 | `0x12401CC4` | 420 × 243 splash |
+| resource.dll IDBSPLASH256 | 195464 | `0x1002FB88` | 414 × 214 splash |
+| resource.dll RT_ICON 31 | 101416 | `0x10018C28` | 2,216-byte application icon |
+
+For the four bitmap entries the first pixel follows the 40-byte header and 256 four-byte palette entries. The splash duration in the reconstruction is an approximation.
+
 ## 2. Exact Binary Receipts
 
 | Finding | Retail Binary | Exact Location | Verified Detail |

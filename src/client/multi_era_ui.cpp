@@ -17,6 +17,7 @@
 #include <iterator>
 #include <utility>
 #include "service_catalog.h"
+#include "art_setup.h"
 #include "ribbon_art.h"
 #include <algorithm>
 #include <cstdio>
@@ -1666,9 +1667,9 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 } // namespace
 
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmdLine, int nCmdShow) {
-#if CIS_TARGET_ERA == 1995
+#if CIS_TARGET_ERA != 1985
     if (lpCmdLine && std::strcmp(lpCmdLine, "--check-artwork")==0) {
-        bool ok=desktop::loadArtwork() && desktop::hasArt && desktop::localIcon;
+        bool ok=desktop::loadArtwork() && desktop::hasArt && (desktop::csi || desktop::localIcon);
         desktop::releaseIcons();
         return ok ? 0 : 1;
     }

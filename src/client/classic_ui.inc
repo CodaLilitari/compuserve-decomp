@@ -20,7 +20,9 @@ HICON localIcon=nullptr;
 int termPage = Home;
 std::string entry, termMessage;
 
-#if CIS_TARGET_ERA == 1995
+constexpr int sideIds[]={MainMenu,Go,Find,Inbox,Cabinet,Help};
+std::vector<BYTE> localResources;
+
 // Only read the supported build. No library load, installer invocation or cache.
 bool verifiedBytes(const wchar_t* path, const BYTE (&expected)[32], std::vector<BYTE>& data) {
     const DWORD size=static_cast<DWORD>(data.size());
@@ -44,12 +46,20 @@ bool verifiedBytes(const wchar_t* path, const BYTE (&expected)[32], std::vector<
     return ok && std::memcmp(hash,expected,sizeof hash)==0;
 }
 
-bool importRibbon(const wchar_t* path) {
-    constexpr BYTE expected[] = {0x4a,0x26,0x45,0x25,0x02,0x7b,0x7b,0x83,
+// Each digest selects a single exact build. Offsets and dimensions below are
+// valid only in that verified data buffer. No executable image is mapped.
+constexpr BYTE iconDigest[] = {0x4a,0x26,0x45,0x25,0x02,0x7b,0x7b,0x83,
         0x51,0xd5,0xf7,0x64,0xf6,0x2b,0x1d,0xde,0xc6,0xb0,0x9c,0x7c,0xba,0xa1,0xeb,0xef,
         0xd7,0xcd,0x8a,0x65,0x28,0xe7,0x6e,0xa2};
+constexpr BYTE exploreDigest[] = {0x78,0x02,0x50,0xb9,0x8d,0x08,0xb9,0x26,
+        0xfd,0x22,0x9b,0x3f,0x3a,0xac,0x54,0xab,0x73,0xbd,0xc5,0xc6,0x19,0x0c,0xc4,0x68,
+        0x06,0x05,0x39,0xab,0x74,0x98,0x5f,0xa3};
+constexpr BYTE csiDigest[] = {0x67,0xf3,0x5b,0xe1,0x7b,0x5e,0x8f,0xb9,0xad,0xd9,0x49,0x7f,0x20,0xa9,0xdf,0x90,0xde,0xa6,0x2d,0x50,0x13,0x42,0x3e,0x54,0x34,0x59,0x04,0x01,0x96,0xa9,0x74,0x2a};
+constexpr BYTE twoKDigest[] = {0xcf,0xe3,0x75,0x01,0x2a,0x21,0x03,0xde,0x52,0x44,0x48,0xa7,0xde,0x75,0xd1,0x8b,0x77,0x48,0x60,0xe6,0xee,0xa4,0xf9,0xda,0x48,0xb9,0x1e,0x25,0x56,0x85,0x06,0x77};
+
+bool importRibbon(const wchar_t* path) {
     std::vector<BYTE> data(1272992);
-    if (!verifiedBytes(path,expected,data)) return false;
+    if (!verifiedBytes(path,iconDigest,data)) return false;
     // RT_ICON DIB offsets for the pinned Win16 NE file. See docs/REVERSE_ENGINEERING.md.
     constexpr unsigned offsets[]={0x1261a0,0x1237a0,0x123aa0,0x123da0,0x1240a0,
         0x1243a0,0x1246a0,0x1249a0,0x124ca0,0x124fa0,0x1252a0,0x1366a0,0x1270a0};
@@ -63,11 +73,8 @@ bool importRibbon(const wchar_t* path) {
 }
 
 bool importExplore(const wchar_t* path) {
-    constexpr BYTE expected[] = {0x78,0x02,0x50,0xb9,0x8d,0x08,0xb9,0x26,
-        0xfd,0x22,0x9b,0x3f,0x3a,0xac,0x54,0xab,0x73,0xbd,0xc5,0xc6,0x19,0x0c,0xc4,0x68,
-        0x06,0x05,0x39,0xab,0x74,0x98,0x5f,0xa3};
     std::vector<BYTE> data(44079);
-    if (!verifiedBytes(path,expected,data)) return false;
+    if (!verifiedBytes(path,exploreDigest,data)) return false;
 
     cis::ImageRGBA top, sheet;
     if (!cis::gif_decode(data.data()+255,9606,top) || top.width!=1868 || top.height!=180 ||
@@ -83,19 +90,90 @@ bool importExplore(const wchar_t* path) {
     return true;
 }
 
-bool loadArtwork() {
-    bool ok=true;
-    wchar_t source[32768]{};
-    DWORD length=GetEnvironmentVariableW(L"WINCIM_EXPLORE_LIB",source,32768);
-    if (length) {
-        hasArt=length<32768 && importExplore(source);
-        ok=hasArt;
-    }
-    length=GetEnvironmentVariableW(L"WINCIM_ICON_SOURCE",source,32768);
-    if (length && (length>=32768 || !importRibbon(source))) ok=false;
-    return ok;
+
+bool validateFile(const std::wstring& file, DWORD bytes, const BYTE (&hash)[32]) {
+    std::vector<BYTE> data(bytes);
+    return verifiedBytes(file.c_str(),hash,data);
 }
-#endif
+
+art_setup::Paths configure(HWND owner) {
+    using art_setup::choose;
+    if (cim) return choose(owner,L"WinCIM-2.0.1",L"WinCIM 2.0.1",
+        L"Choose either or both files. Disk 2 provides the Explore pictures. The application provides ribbon icons.",
+        {{L"EXPLORE.LIB  (disk 2)",L"*.lib",[](const std::wstring& p){return validateFile(p,44079,exploreDigest);}},
+         {L"WINCIM.EXE  (original installation)",L"*.exe",[](const std::wstring& p){return validateFile(p,1272992,iconDigest);}}},owner!=nullptr);
+    if (csi) return choose(owner,L"CompuServe-3.0.1",L"CompuServe 3.0.1",
+        L"Choose WINCIMR.DLL from CompuServe 3.0.1 to use the Home Desktop buttons and splash screen.",
+        {{L"WINCIMR.DLL",L"*.dll",[](const std::wstring& p){return validateFile(p,3469824,csiDigest);}}},owner!=nullptr);
+    if (twoK) return choose(owner,L"CompuServe-2000-5.0",L"CompuServe 2000 5.0",
+        L"Choose resource.dll from your CompuServe 2000 5.0 installation for the splash screen and icon.",
+        {{L"resource.dll",L"*.dll",[](const std::wstring& p){return validateFile(p,479232,twoKDigest);}}},owner!=nullptr);
+    return {};
+}
+
+std::wstring sourcePath(const wchar_t* key) {
+    wchar_t file[32768]{};
+    DWORD n=GetEnvironmentVariableW(key,file,32768);
+    return n && n<32768 ? file:L"";
+}
+
+bool loadArtwork(bool interactive=false) {
+    if (terminal) return true;
+    art_setup::Paths sources;
+    if (cim) sources={sourcePath(L"WINCIM_EXPLORE_LIB"),sourcePath(L"WINCIM_ICON_SOURCE")};
+    else sources={sourcePath(csi?L"CS3_RESOURCE_FILE":L"CS2000_RESOURCE_FILE")};
+    if (interactive && std::all_of(sources.begin(),sources.end(),[](auto& x){return x.empty();}))
+        sources=configure(nullptr);
+    if (cim) {
+        hasArt=!sources[0].empty() && importExplore(sources[0].c_str());
+        bool ribbon=sources[1].empty() || importRibbon(sources[1].c_str());
+        return (sources[0].empty() || hasArt) && ribbon;
+    }
+    if (sources[0].empty()) return true;
+    localResources.resize(csi?3469824:479232);
+    if (!verifiedBytes(sources[0].c_str(),csi?csiDigest:twoKDigest,localResources)) {
+        localResources.clear();
+        return false;
+    }
+    if (twoK) localIcon=CreateIconFromResourceEx(localResources.data()+101416,2216,TRUE,0x00030000,32,32,LR_DEFAULTCOLOR);
+    hasArt=true;
+    return !twoK || localIcon;
+}
+
+// All selected RT_BITMAPs here are uncompressed, eight-bit DIBs with 256 palette entries.
+void displayResource(HDC dc,size_t offset,int x,int y,int w,int h,int sx=0) {
+    if (localResources.empty()) return;
+    const auto* dib=reinterpret_cast<const BITMAPINFO*>(localResources.data()+offset);
+    StretchDIBits(dc,x,y,w,h,sx,0,w,h,localResources.data()+offset+1064,dib,DIB_RGB_COLORS,SRCCOPY);
+}
+
+LRESULT CALLBACK splashProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
+    if (msg==WM_TIMER || msg==WM_LBUTTONDOWN || msg==WM_KEYDOWN) {
+        DestroyWindow(hwnd); return 0;
+    }
+    if (msg==WM_PAINT) {
+        PAINTSTRUCT ps;
+        HDC dc=BeginPaint(hwnd,&ps);
+        displayResource(dc,csi?2941636:195464,0,0,csi?420:414,csi?243:214);
+        EndPaint(hwnd,&ps);
+        return 0;
+    }
+    return DefWindowProcA(hwnd,msg,w,l);
+}
+void splash(HWND owner) {
+    if (!hasArt || !(csi||twoK)) return;
+    WNDCLASSA wc{}; wc.hInstance=g_app.hInst; wc.lpfnWndProc=splashProc;
+    wc.hCursor=LoadCursor(nullptr,IDC_ARROW); wc.lpszClassName="CIS.LocalSplash";
+    RegisterClassA(&wc);
+    RECT r{}; GetWindowRect(owner,&r);
+    int w=csi?420:414, h=csi?243:214;
+    HWND win=CreateWindowExA(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,wc.lpszClassName,"",WS_POPUP,
+        (r.left+r.right-w)/2,(r.top+r.bottom-h)/2,w,h,owner,nullptr,g_app.hInst,nullptr);
+    if (win) {
+        ShowWindow(win,SW_SHOWNOACTIVATE);
+        if (!SetTimer(win,1,1700,nullptr)) DestroyWindow(win);
+    }
+}
 
 void releaseIcons() {
     for (auto& icon:ribbonIcons) {
@@ -225,10 +303,13 @@ void illustrate(const DRAWITEMSTRUCT& d) {
             emblem(dc,id,(r.right-58)/2,4,58,h-19);
             caption(dc,{0,r.bottom-17,r.right+2,r.bottom},name,g_app.hFontSmall,0);
         }
+    } else if (csi && hasArt && id>=sidebar) {
+        for (size_t i=0;i<std::size(sideIds);++i) if (id==sidebar+sideIds[i])
+            displayResource(dc,1990568+i*14676,0,0,126,54,down?126:0);
     } else if (id>=sidebar) {
         fill_grad_h(dc,r.left,r.top,r.right,r.bottom,RGB(47,58,122),RGB(18,15,101));
-        emblem(dc,id-sidebar,6,5,41,34);
-        caption(dc,{49,2,r.right-5,r.bottom-1},name,g_app.hFontUi,white,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
+        emblem(dc,id-sidebar,5,9,39,34);
+        caption(dc,{40,4,r.right-5,r.bottom-7},name,g_app.hFontUi,white,DT_RIGHT|DT_BOTTOM|DT_SINGLELINE);
     } else if (twoK) {
         wash(dc,r,id==Inbox || id==Write ? RGB(47,107,175):RGB(77,98,124),RGB(13,37,75));
         caption(dc,r,name,g_app.hFontBold,(d.itemState&ODS_DISABLED)?silver:(id==MainMenu||id==Inbox)?gold:white);
@@ -560,24 +641,7 @@ void action(int cmd) {
             "Use Ctrl+G to go to a service by name.",
             cim?"About WinCIM":"About CompuServe",MB_OK|MB_ICONINFORMATION);
         break;
-#if CIS_TARGET_ERA == 1995
-    case artwork: {
-        wchar_t path[MAX_PATH]{};
-        OPENFILENAMEW of{}; of.lStructSize=sizeof of; of.hwndOwner=g_app.hwndMain;
-        of.lpstrTitle=L"Select EXPLORE.LIB from your WinCIM 2.0.1 disk 2";
-        of.lpstrFilter=L"WinCIM Explore artwork\0EXPLORE.LIB\0\0";
-        of.lpstrFile=path; of.nMaxFile=MAX_PATH;
-        of.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_DONTADDTORECENT;
-        if (GetOpenFileNameW(&of)) {
-            if (importExplore(path)) {
-                hasArt=true; navigate(Home);
-                RedrawWindow(workspace,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);
-                status("Using local WinCIM artwork for this session.");
-            } else status("File did not match WinCIM 2.0.1 disk 2. Artwork unchanged.");
-        }
-        break;
-    }
-#endif
+    case artwork: configure(g_app.hwndMain); break;
     default: navigate(cmd);
     }
 }
@@ -603,11 +667,11 @@ HMENU menus(HMENU& windows) {
         {Chat,"&CB Simulator"},{Forums,"F&orums..."},{Graphic,"&Graphics..."}});
     group("&Mail",{{Write,"&Create/Send Mail..."},{Inbox,"&In-Basket..."},{Outbox,"&Out-Basket..."},
         {Cabinet,"&Filing Cabinet...\tCtrl+F"},{Addresses,"&Address Book...\tCtrl+A"}});
-    if (cim) group("S&pecial",{{Settings,"&Session Settings..."},{Accounts,"&Connection Info..."},{artwork,"Load local Explore &artwork..."}});
+    if (cim) group("S&pecial",{{Settings,"&Session Settings..."},{Accounts,"&Connection Info..."}});
     if (csi) group("&Window",{{Cabinet,"&Filing Cabinet"},{Tasks,"&To-Do List"},{Forums,"Forum &Desktop"},
         {Chat,"&Chat Desktop"},{News,"&News Desktop"}});
     else windows=group("&Window",{{Cascade,"&Cascade\tShift+F5"},{Tile,"&Tile\tShift+F4"},{CloseAll,"Close &All"}});
-    group("&Help",{{Help,"&Contents\tF1"},{About,cim?"&About CIM...":"&About CompuServe..."}});
+    group("&Help",{{Help,"&Contents\tF1"},{artwork,"Art&work..."},{About,cim?"&About CIM...":"&About CompuServe..."}});
     return bar;
 }
 
@@ -633,9 +697,9 @@ void buildFrame(HWND hwnd,HMENU windows) {
             button(hwnd,id,label(id),x,2,30,28); x+=31;
         }
         int y=barHeight+26;
-        for (int id : {MainMenu,Go,Find,Inbox,Cabinet,Help}) {
+        for (int id : sideIds) {
             const char* title=id==Inbox?"Mail Center":id==Cabinet?"My Information":id==Help?"Learn About":label(id);
-            button(hwnd,sidebar+id,title,1,y,141,46); y+=46;
+            button(hwnd,sidebar+id,title,1,y,126,54); y+=54;
         }
     } else {
         int x=1;
@@ -669,7 +733,7 @@ void resizeFrame(HWND hwnd) {
     int parts[]={r.right-240,r.right-100,-1};
     SendMessageA(g_app.hwndStatus,SB_SETPARTS,3,reinterpret_cast<LPARAM>(parts));
     RECT sr{}; GetWindowRect(g_app.hwndStatus,&sr);
-    int x=csi?144:0, h=r.bottom-barHeight-(sr.bottom-sr.top);
+    int x=csi?128:0, h=r.bottom-barHeight-(sr.bottom-sr.top);
     MoveWindow(workspace,x,barHeight,r.right-x,h,TRUE);
     if (csi && active()) MoveWindow(active(),0,0,r.right-x,h,TRUE);
 }
@@ -757,8 +821,9 @@ LRESULT CALLBACK frameProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
         RECT r{}; GetClientRect(hwnd,&r);
         if (terminal) paintTerminal(dc,r);
         else if (csi) {
-            fill_rect_color(dc,0,barHeight,144,r.bottom,navy);
-            caption(dc,{2,barHeight,143,barHeight+26},"Home Desktop",g_app.hFontSub,white);
+            fill_rect_color(dc,0,barHeight,128,r.bottom,navy);
+            if (hasArt) displayResource(dc,1735772,2,barHeight+2,99,22);
+            else caption(dc,{2,barHeight,127,barHeight+26},"Home Desktop",g_app.hFontSub,white);
             fill_grad_h(dc,336,0,r.right,barHeight,ink,RGB(71,79,102));
         } else if (twoK) fill_rect_color(dc,0,0,r.right,barHeight,ink);
         EndPaint(hwnd,&ps); return 0;
@@ -828,13 +893,12 @@ int run(const std::string& args,int show) {
     if (!terminal && !workspace) { DestroyWindow(hwnd); return 1; }
     resizeFrame(hwnd);
     bool rejected=false;
-#if CIS_TARGET_ERA == 1995
-    rejected=!loadArtwork();
+    if (args.find("--built-in")==std::string::npos)
+        rejected=!loadArtwork(args.empty() || args=="--signon" || args=="--forums");
     if (localIcon) {
         SendMessageA(hwnd,WM_SETICON,ICON_SMALL,reinterpret_cast<LPARAM>(localIcon));
         SendMessageA(hwnd,WM_SETICON,ICON_BIG,reinterpret_cast<LPARAM>(localIcon));
     }
-#endif
     ShowWindow(hwnd,show);
     navigate(Home);
     if (args.find("--forums")!=std::string::npos) navigate(Forums);
@@ -844,8 +908,9 @@ int run(const std::string& args,int show) {
         if (dest && dest!=Quit) navigate(dest);
     }
     if (rejected) status("Unrecognized artwork. Using built-in replacements.");
-    else if (hasArt || localIcon) status("Using local WinCIM artwork for this session.");
+    else if (hasArt || localIcon) status("Using local artwork for this session.");
     UpdateWindow(hwnd);
+    if (args.empty() && show!=SW_HIDE) splash(hwnd);
     MSG m{};
     while (GetMessageA(&m,nullptr,0,0)>0) {
         if (shortcut(m)) continue;

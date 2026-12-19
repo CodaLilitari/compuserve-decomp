@@ -7,6 +7,12 @@ Binary-verified clean-room reverse engineering, decompilation, protocol reconstr
 
 ![CompuServe 6-Era Clean-Room Lineage](docs/screenshots/eras-evolution.png)
 
+## First launch
+
+Open the rebuilt desktop client. Choose **Browse** and **Use selected artwork** to read matching files from your own copy, **Use built-in artwork** to continue without them, or **Decide later**. Revisit **Help → Artwork** to change the next launch or reset the saved choice. No script is required. VIDTEX opens directly in terminal mode. [See supported files and screenshots](docs/GUI.md).
+
+**For contributors** — [Release-specific GUI parity](AGENTS.md) is a standing requirement. Document the original screen, verify the running client and identify remaining differences.
+
 ## Highlights
 - **7 unmodified retail baselines hash-verified & unpacked across 6 eras (`1985` – `1999`):** Apple II ProDOS **VIDTEX v4.1** (`1985`), **WinCIM 1.4** (`1995`), **WinCIM 2.0.1** (`1995`), **NetLauncher / SPRY AIR Mosaic** (`1995`), **CompuServe 3.0.1** (`1996`), **CompuServe 2.6** (`1998`), and **CompuServe 2000 v5.0** (`1999`) — unpacked cleanly with our InstallShield v2/v3 (`libdynamite`), ProDOS, and Wise tooling.
 - **22 standalone Win32 x86 binaries + portable `cis_server` & `cis_cli` building cleanly** (statically linked MinGW-w64 runtime + MSVC/CMake):
@@ -21,7 +27,7 @@ Binary-verified clean-room reverse engineering, decompilation, protocol reconstr
 
 ## Desktop previews
 
-Start any client without arguments for the interactive interface. The [desktop guide](docs/GUI.md) covers navigation, historical evidence, limitations, and optional local WinCIM artwork. The demo runs on loopback. The original engineering views remain available under [diagnostics](docs/SCREENSHOTS.md).
+Start any client without arguments for the interactive interface. The [desktop guide](docs/GUI.md) covers navigation, historical evidence, limitations, and optional local artwork for all three graphical clients. The demo runs on loopback. The original engineering views remain available under [diagnostics](docs/SCREENSHOTS.md).
 
 | WinCIM 2.0.1 | CompuServe 3.0.1 |
 |---|---|
