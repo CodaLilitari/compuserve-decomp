@@ -1,5 +1,7 @@
 # CompuServe desktop parity checklist
 
+[Windows regression results](GUI.md#windows-regression-results) cover the per-user artwork dialog and selected WinCIM 2.0.1 controls on an isolated Windows 11 desktop. The screenshots use Wine 10. Native rendering and high DPI still require comparison.
+
 This is a working inventory of the offline interfaces. Each entry describes the specific evidence available. None of the clients is fully matched. See the [running previews and reproduction steps](GUI.md) and [resource measurements](REVERSE_ENGINEERING.md). All published captures use built-in artwork.
 
 ## Common first launch
@@ -39,4 +41,4 @@ See the [preferences and terminal walkthrough](GUI.md#desktop-preferences-and-te
 | 3.0.1 Filing Cabinet, To-Do List, Mail Center and Forums | Switchable tabs and offline sample rows. | Check each against 3.0.1 controls, menus, composition and tasks. Do not reuse WinCIM dialogs without evidence. |
 | CompuServe 2000 v5.0 | Matching resource.dll icon and startup image. Two toolbar rows and a channel directory based partly on an earlier advertisement. | Verify v5.0 sign-in, menus, channel pages, mail, account setup, button states and browser frame. |
 
-The Win32 interaction runs used Wine 10, Xvfb and a 96 DPI target. Native Windows rendering, alternate DPI and exact historical typography remain pending across all releases. Live account use and message transmission are outside the offline preview.
+The screenshot and manual interaction runs used Wine 10, Xvfb and a 96 DPI target. Native Windows rendering, alternate DPI and exact historical typography remain pending across all releases. Live account use and message transmission are outside the offline preview.
