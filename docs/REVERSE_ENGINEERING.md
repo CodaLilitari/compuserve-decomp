@@ -7,6 +7,26 @@ This document records exact virtual addresses, NE segment:offset coordinates, di
 - **InstallShield v2 (`65 5D 13 8C 08 01 03 00`, WinCIM 1.4) & v3 (`13 5D 65 8C 3A 01 02 00`, WinCIM 2.0.1 / CS 2.6 / CS 3.0.1 / NetLauncher):** Unpacked cleanly via `tools/unpack_ishield.py` + `libdynamite` (PKWARE DCL explode).
 - **Wise Installation Wizard (`SetupCS2000.exe`):** Inner 32-bit Wise stub starts at file offset `0x1280`; overlay begins at `+0x3A00`; Wise script is raw-deflate stream #1 at `ov+0x0013BC` (84,974 B decompressed); payload base calibrates to `ov+0x1A8E5`, yielding 262 CRC32-verified PE files.
 
+## Local WinCIM 2.0.1 artwork
+
+The opt-in reader in `src/client/classic_ui.inc` uses offsets only after a full-file length and SHA-256 match. The files remain outside the project.
+
+| Input | Bytes | SHA-256 |
+| --- | ---: | --- |
+| WinCIM 2.0.1 disk 2 EXPLORE.LIB | 44,079 | `780250b98d08b926fd229b3f3aac54ab73bdc5c6190cc468060539ab74985fa3` |
+| WinCIM 2.0.1 unpacked WINCIM.EXE | 1,272,992 | `4a264525027b7b8351d5f764f62b1ddec6b09c7cbaa1ebefd7cd8a6528e76ea2` |
+
+The InstallShield v3 archive contains two uncompressed GIF87a members. File offsets 255 and 9,861 hold 9,606 and 34,097 bytes respectively. The banner uses the first 467 × 45 pixels of the 1868 × 180 image. The 424 × 276 sheet supplies four columns and three populated rows of 106 × 69. Row four is blank.
+
+The NE resource table maps the following RT_ICON identifiers to 768-byte slots. Each holds one 32 × 32 four-bit icon and mask. Offsets are absolute file positions in hexadecimal.
+
+| Controls | IDs in order | File positions |
+| --- | --- | --- |
+| Frame, Help | 1, 28 | 1210A0, 1261A0 |
+| Favorite Places, Find, Explore, Go | 14, 15, 16, 17 | 1237A0, 123AA0, 123DA0, 1240A0 |
+| Quotes, Weather, In-Basket, Out-Basket | 18, 19, 20, 21 | 1243A0, 1246A0, 1249A0, 124CA0 |
+| Filing Cabinet, Internet Browser, Address Book, Exit | 22, 23, 115, 33 | 124FA0, 1252A0, 1366A0, 1270A0 |
+
 ## 2. Exact Binary Receipts
 
 | Finding | Retail Binary | Exact Location | Verified Detail |

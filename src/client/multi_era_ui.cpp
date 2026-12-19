@@ -6,8 +6,18 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <commctrl.h>
+#include <commdlg.h>
+#include <bcrypt.h>
+#include <initializer_list>
+#include <iterator>
+#include <utility>
+#include "service_catalog.h"
+#include "ribbon_art.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -1651,9 +1661,18 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
     return DefWindowProcA(hwnd, msg, wParam, lParam);
 }
 
+#include "classic_ui.inc"
+
 } // namespace
 
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmdLine, int nCmdShow) {
+#if CIS_TARGET_ERA == 1995
+    if (lpCmdLine && std::strcmp(lpCmdLine, "--check-artwork")==0) {
+        bool ok=desktop::loadArtwork() && desktop::hasArt && desktop::localIcon;
+        desktop::releaseIcons();
+        return ok ? 0 : 1;
+    }
+#endif
     InitCommonControls();
     g_app.hInst = hInst;
     g_app.hAppIcon = create_era_icon();
@@ -1671,6 +1690,9 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmdLine, int nCmdShow) {
         g_app.last_go = cmd.substr(1);
     }
     run_live_loopback_session();
+
+    if (cmd.find("--diagnostics") == std::string::npos)
+        return run_classic(cmd, nCmdShow);
 
 #if CIS_TARGET_ERA == 1995
     if (cmd.find("--signon") != std::string::npos) {

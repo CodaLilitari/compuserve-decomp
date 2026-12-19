@@ -19,21 +19,15 @@ Binary-verified clean-room reverse engineering, decompilation, protocol reconstr
   - **Host-Micro Interface (HMI) & 7 CAPs:** Extracted 164 `HMIINITPACKET` calls from retail `CCT240C.DLL` (743 named exports) recovering `CAP` IDs (`Core 0x00`, `DAP 0x01`, `EMP 0x02`, `FAP 0x03`, `NSP 0x06`, `DPP 0x0A`, `RTC` parent), `XCOUNT`/`COUNT24`/DOS `TIMESTAMP4`, and PDP-10 **SIXBIT** (`seg28`) text packing.
   - **CompuServe Graphics & Local Formats:** Clean-room **VIDTEX RLE** (`ESC G M/H`) and **GIF87a/89a** LZW codecs + exact byte-for-byte **WinCIM `CABINET.DAT`, `FAVORITE.DAT`, and `QUOTES.DAT`** parsers/writers verified directly against retail WinCIM 2.0.1 files (including decoding retail `0003121G.000` 424×276 GIF87a!).
 
-## Screenshots
+## Desktop previews
 
-All screenshots are **live Wine 10 virtual-desktop captures (`960×640`) of our clean-room rebuilt Win32 executables** (see [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) for full details and reproduction commands):
+Start any client without arguments for the interactive interface. The [desktop guide](docs/GUI.md) covers navigation, historical evidence, limitations, and optional local WinCIM artwork. The demo runs on loopback. The original engineering views remain available under [diagnostics](docs/SCREENSHOTS.md).
 
-| CompuServe VIDTEX v4.1 (`1985`) — `vidtex.exe --demo` | WinCIM 2.0.1 (`1995`) — `wincim.exe --demo` |
+| WinCIM 2.0.1 | CompuServe 3.0.1 |
 |---|---|
-| ![CompuServe VIDTEX v4.1](docs/screenshots/vidtex-1985.png) | ![WinCIM 2.0.1](docs/screenshots/wincim-1995.png) |
-
-| WinCIM 2.0.1 Sign-On, Favorites & `GO` — `wincim.exe --signon` | CompuServe 3.0.1 / CSi (`1996`) — `cs3.exe --demo` |
-|---|---|
-| ![WinCIM 2.0.1 Sign-On, Favorites & GO](docs/screenshots/wincim-signon-go.png) | ![CompuServe 3.0.1 CSi](docs/screenshots/csi301-1996.png) |
-
-| CompuServe 3.0.1 Forums, Mail & Cabinet — `cs3.exe --forums` | CompuServe 2000 v5.0 (`1999`) — `wcs2000.exe --demo` |
-|---|---|
-| ![CompuServe 3.0.1 Forums, Mail & Cabinet](docs/screenshots/csi301-forums-mail.png) | ![CompuServe 2000 v5.0](docs/screenshots/cs2000-1999.png) |
+| ![Explore Services](docs/screenshots/desktop-wincim.png) | ![Home Desktop](docs/screenshots/desktop-csi.png) |
+| VIDTEX 4.1 | CompuServe 2000 |
+| ![Terminal](docs/screenshots/desktop-vidtex.png) | ![Main Menu](docs/screenshots/desktop-2000.png) |
 
 ![CompuServe Clean-Room Architecture](docs/screenshots/architecture-graph.png)
 
