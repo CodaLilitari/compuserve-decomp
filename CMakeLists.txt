@@ -99,7 +99,7 @@ if(WIN32)
         target_link_options(${_ename} PRIVATE ${CIS_WIN32_LINK_FLAGS})
     endforeach()
 
-    target_sources(wincim PRIVATE src/client/wincim_services.rc)
+    target_sources(wincim PRIVATE src/client/wincim_services.rc src/client/wincim_mail.rc)
 
     add_executable(wcs2000 WIN32 src/client/multi_era_ui.cpp)
     target_compile_definitions(wcs2000 PRIVATE CIS_TARGET_ERA=1999)
@@ -133,10 +133,14 @@ endif()
 
 # Optional interactive regression fixture. No original media required.
 if(WIN32)
+    add_executable(test_wincim_mail EXCLUDE_FROM_ALL tests/test_wincim_mail.cpp src/client/wincim_mail.rc)
+    target_include_directories(test_wincim_mail PRIVATE src/client include)
+    target_link_libraries(test_wincim_mail PRIVATE user32)
     add_executable(test_art_setup EXCLUDE_FROM_ALL tests/test_art_setup.cpp)
     target_include_directories(test_art_setup PRIVATE src/client)
     target_link_libraries(test_art_setup PRIVATE user32 comdlg32 advapi32)
     if(MINGW)
+        target_link_options(test_wincim_mail PRIVATE -static)
         target_link_options(test_art_setup PRIVATE -static)
     endif()
 endif()

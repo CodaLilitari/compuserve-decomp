@@ -25,8 +25,6 @@ For testing, `--built-in` ignores preferences and explicit paths for one launch.
 
 The Explore Services window is a native MDI child. Move it aside, select a service, or use the Window menu to arrange multiple children. Try **News & Weather**, select a story and then select Weather. Use **Ctrl+G**, type **MAIL** and press Enter. **Ctrl+F** opens the Filing Cabinet. Double-click a folder that has local content. **Esc** closes the active child. The real Go message, command-line targets such as `+CIS:MAIL` and the interactive dialog use the same destination catalog.
 
-![In-Basket over Explore Services](screenshots/desktop-inbox.png)
-
 **Special → Session Settings** or `--signon` shows the local profile. The password and telephone fields are disabled. The program never needs personal credentials. There is no modem configuration or live sign-in in this view.
 
 ![Setup Session Settings](screenshots/desktop-settings.png)
@@ -49,6 +47,28 @@ The [WinCIM manual](https://archive.computerhistory.org/resources/access/text/20
 
 The [resource measurements](REVERSE_ENGINEERING.md#wincim-201-services) establish relative positions, order and dimensions. Dialog centering, help wording, validation, access counts, search results and favorite storage are local implementation choices. The directory searches titles and keywords in the sample catalog. It cannot search the historical host.
 
+### Mail and Filing Cabinet
+
+Try this with the built-in sample message. **Drafts, folders, mail preferences and changes to messages last only until you close WinCIM.** This preview never sends messages, retrieves mail or requests a receipt. Use sample addresses only.
+
+1. Open **Mail → In-Basket** or press **Ctrl+G** and enter `MAIL`. Double-click a message or press Enter. **Reply** starts a draft addressed to the sender. **Forward** copies the text into a new draft. You can also start with **Mail → Create/Send Mail**.
+2. Choose **Address**, enter a sample User ID and click **Add**, or double-click a sample from the address book. Select **TO**, **CC** or **BC** before adding it. **OK** accepts the list and **Cancel** leaves the draft's original list alone.
+3. Type a multiline message. Switch between **Reformattable** and **Send as shown** to compare wrapping with horizontal scrolling. Choose **Options** to mark importance, sensitivity and receipt. Choose **Out-Basket** to keep the draft. Reopen it via **Mail → Out-Basket**. Saving it again updates the same draft.
+4. In the editor, use **File It → New** to create a folder, then **Save** to file a copy. Press **Ctrl+F** from the desktop. Resize the cabinet, rename the folder with **Change**, then open it and the filed copy. **File It** in the reader offers **Copy** and **Move**. Move requires a different folder. Only empty folders can be removed.
+5. In **Special → Preferences → Mail**, enable **File Outgoing Messages** and enter an existing folder name. Each subsequent **Out-Basket** action files another copy there unless you clear **Auto-file** on that draft. This is an offline approximation of outgoing filing. **Delete Retrieved Mail** is unavailable.
+
+| Inbox and addresses | Drafts and filing |
+| --- | --- |
+| ![In-Basket](screenshots/desktop-inbox.png) | ![Read Mail](screenshots/desktop-read.png) |
+| ![Recipient List](screenshots/desktop-recipient.png) | ![Create Mail](screenshots/desktop-compose.png) |
+| ![Message Options](screenshots/desktop-options.png) | ![Out-Basket](screenshots/desktop-outbox.png) |
+| ![File It](screenshots/desktop-file.png) | ![Add New Folder](screenshots/desktop-new-folder.png) |
+| ![Filing Cabinet](screenshots/desktop-cabinet.png) | ![Change Folder](screenshots/desktop-change-folder.png) |
+| ![Filed messages](screenshots/desktop-folder.png) | ![Filed draft](screenshots/desktop-filed.png) |
+| ![Store Message](screenshots/desktop-store.png) | ![Mail Preferences](screenshots/desktop-mail-prefs.png) |
+
+[WinCIM dialog measurements](REVERSE_ENGINEERING.md#wincim-201-mail-and-filing-cabinet) and the [release checklist](GUI_PARITY.md) distinguish measured controls from the local behavior. The controls use 8-point MS Sans Serif with host font substitution. These screenshots were captured from the rebuilt x86 client with `--built-in`, in Wine 10 on a 960 × 640 Xvfb desktop at 96 DPI.
+
 ## The other desktops
 
 | Program | Operation | Preview |
@@ -61,11 +81,15 @@ The [February 1997 PC World review, printed page 92](https://vintageapple.org/pc
 
 ## Limits and checks
 
-Some menus, typography, dialogs and content remain incomplete. Host window chrome and fonts vary. Geometry targets 96 DPI. Several categories share the small set of local services. Internet, Sports and Shopping report unavailable content. Printing and composing mail are disabled. There is no web browsing, external messaging or completed offline task processor. The earlier engineering presentations are available with `--diagnostics`, including `--diagnostics --signon` and `--diagnostics --forums`.
+Some menus, typography, dialogs and content remain incomplete. Host window chrome and fonts vary. Geometry targets 96 DPI. Several categories share the small set of local services. Internet, Sports and Shopping report unavailable content. Printing is unavailable. WinCIM has a session-only mail editor. The other desktops do not yet offer it. There is no web browsing, external messaging or completed offline task processor. The earlier engineering presentations are available with `--diagnostics`, including `--diagnostics --signon` and `--diagnostics --forums`.
 
 The portable service catalog test covers category order, aliases and invalid input. Under Wine 10 on an isolated 960 × 640 display, tests opened News & Weather by mouse, used Ctrl+G and MAIL, opened the cabinet, inspected session settings, selected the CSi Mail Center, and displayed the VIDTEX RLE page. WinCIM loaded the local ribbon and tiles and rejected a same-sized mismatched archive. The UI captures shown here use the built-in drawings. The first-run test rejected an altered archive. Reopening Help allowed the two WinCIM paths to be saved and reused, then replaced with built-in artwork. Direct file entry also loaded the 3.0.1 sidebar and 2000 icon. Native Windows checks cover the noninteractive artwork readers only.
 
 A separate isolated Wine 10 run at 960 × 640 exercised all seven Services dialogs. A bad service name went to Go Failure, then to Find and Search Results. A new Weather favorite was renamed and opened. After restart its saved title and one access were visible in Change. Confirmed deletion, adding and removing a search result, and opening MAIL and PLACES through Go also worked.
+
+### WinCIM mail regression test
+
+Build `test_wincim_mail` explicitly in the Win32 build tree and run `test_wincim_mail.exe` on an isolated desktop. It drives the real mail templates with synthetic data, including a long two-line draft, a recipient, a cancelled option change, a reopened fixed-line message, new folder creation during filing, copy, move and auto-filing with a per-draft override. It needs no original media. A separate Wine 10 run of the client used the menu accelerators, mouse on the ribbon and Forward button, Enter, Esc, Ctrl+F and a cabinet corner drag. The sample draft retained two recipients and both lines when reopened.
 
 ### Artwork setup regression test
 

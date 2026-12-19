@@ -1,0 +1,37 @@
+# CompuServe desktop parity checklist
+
+This is a working inventory of the offline interfaces. Each entry describes the specific evidence available. None of the clients is fully matched. See the [running previews and reproduction steps](GUI.md) and [resource measurements](REVERSE_ENGINEERING.md). All published captures use built-in artwork.
+
+## Common first launch
+
+The three graphical clients support native file selection or direct path entry, built-in images, one-session deferral and per-release choices. Help → Artwork supports changes and reset. The dialog regression fixture exercises deferred, cancelled, remembered, missing, mismatched and reset states. The matching-file readers have also run noninteractively on Windows. Recheck the real file chooser, lost file recovery and keyboard order on native Windows. Keep original images and captures containing them private.
+
+## WinCIM 2.0.1 · English
+
+| Screen | Verified reconstruction | Remaining work |
+| --- | --- | --- |
+| Main frame and Explore Services | Ribbon sequence, four-column MDI child, local tile and icon decoding. Mouse navigation, Go and cabinet shortcuts exercised. | Check window arrangement, button hints, inactive and pressed states against a running original. |
+| Go and Go Failure | Sample keywords and recovery from a bad entry through Find. | Compare status text, help, centering and default focus. |
+| Find, Search Results, Favorite Places, Add and Change | Local results, removal, access counts, rename and restart. | Exact result drawing and server-backed search remain open. |
+| Session Settings, Connection Info | Local profile and disabled credential fields. | Restore the remaining multi-page setup, profiles and keyboard behavior. |
+| In-Basket, Out-Basket and folder list | Measured list and action rows. Open, Enter, double-click, empty lists and draft editing. | Compare original columns, unread marks, sorting, keyboard deletion and long titles. |
+| Read Mail | Measured header and two body styles. Reply, forward, file and review of stored options. | More and sender details use simple local dialogs. Check original message navigation, address controls and font selection. |
+| Create Mail | New, reply and forwarded drafts. Text retained across format changes and reopening. | Missing attachment, indicator and scheduling controls. Check undo, long-line limits and exact wrapping. |
+| Recipient List and Message Options | Add a sample recipient, select importance and sensitivity, set receipt and cancel changes. | Full address book, search, CC/BC fidelity, date validation and host types. |
+| Filing Cabinet, New and Change Folder | Resized by corner drag. Added, renamed and reopened a folder. | Verify minimized layout, original directory display, folder search, deletion and long-term storage. |
+| File It and Store Message | File from a draft, copy from a reader, move to another folder and verify both lists. | Check same-folder copy, overwrite policy and offline database compatibility. |
+| Mail Preferences | Original seven controls. Session-only auto-file and per-message opt-out tested. | Verify defaults and exact filing time. Retrieval stays disabled. General, Forums, News, CB, Terminal and Ribbon preferences are pending. |
+| News, Weather, Quotes, Forums, CB, Graphics and remaining services | Local catalog and sample detail views with selected links. | Restore dedicated windows, service menus, keyboard navigation and resize behavior separately. |
+
+For the mail rows see the [named template offsets](REVERSE_ENGINEERING.md#wincim-201-mail-and-filing-cabinet) and [mail test](GUI.md#wincim-mail-regression-test). The original manual and Explore capture referenced in the [desktop guide](GUI.md#wincim-201) support the shell layout. Static measurements do not establish how the original behaved.
+
+## Other releases
+
+| Release and screen | Evidence and observed state | Remaining work |
+| --- | --- | --- |
+| VIDTEX 4.1 terminal | Period TOP prompt description, local terminal commands and separate 256 × 192 RLE page. | Compare line lengths, text modes, key bindings, menu transitions and hardware-specific display against 4.1. |
+| CompuServe 3.0.1 Home Desktop | Matching WINCIMR.DLL sidebar images and CS3.CNT index, adjacent review. Sidebar and Mail Center exercised. | Check sign-in, splash timing, exact window proportions and pressed states. |
+| 3.0.1 Filing Cabinet, To-Do List, Mail Center and Forums | Switchable tabs and offline sample rows. | Check each against 3.0.1 controls, menus, composition and tasks. Do not reuse WinCIM dialogs without evidence. |
+| CompuServe 2000 v5.0 | Matching resource.dll icon and startup image. Two toolbar rows and a channel directory based partly on an earlier advertisement. | Verify v5.0 sign-in, menus, channel pages, mail, account setup, button states and browser frame. |
+
+The Win32 interaction runs used Wine 10, Xvfb and a 96 DPI target. Native Windows rendering, alternate DPI and exact historical typography remain pending across all releases. Live account use and message transmission are outside the offline preview.

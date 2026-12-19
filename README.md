@@ -27,6 +27,12 @@ Open the rebuilt desktop client. Choose **Browse** and **Use selected artwork** 
 
 ## Desktop previews
 
+See the [per-release GUI checklist](docs/GUI_PARITY.md) and [WinCIM mail walkthrough](docs/GUI.md#mail-and-filing-cabinet). Try Reply, reopen a draft in the Out-Basket, then choose File It and browse the copy with Ctrl+F. Mail stays in memory until the preview closes.
+
+| WinCIM 2.0.1 · Read Mail | Create Mail |
+| --- | --- |
+| ![Reading sample mail](docs/screenshots/desktop-read.png) | ![Editing a local reply](docs/screenshots/desktop-compose.png) |
+
 Start any client without arguments for the interactive interface. The [desktop guide](docs/GUI.md) covers navigation, historical evidence, limitations, and optional local artwork for all three graphical clients. The demo runs on loopback. The original engineering views remain available under [diagnostics](docs/SCREENSHOTS.md).
 
 | WinCIM 2.0.1 | CompuServe 3.0.1 |

@@ -44,6 +44,27 @@ The verified WINCIM.EXE above supplies the following named NE resources. File po
 
 The FIND and GO group icons at `0xFD7C0` and `0xFD800` name RT_ICON 15 and 17. The controls reuse those verified handles when provided. Templates specify 8-point Helv. The Win32 version uses 8-point MS Sans Serif, system fonts and centered modal dialogs. Favorite Places originally has a distinct window style. Context-specific menu variants, host responses and original database persistence remain unverified.
 
+## WinCIM 2.0.1 Mail and Filing Cabinet
+
+The matching English unpacked WINCIM.EXE listed [above](#local-wincim-201-artwork) is the source. The Win16 NE resource directory gives the following absolute file offsets for named type 5 dialogs. Sizes are dialog units before font mapping. The [Win32 templates](../src/client/wincim_mail.rc) are authored from control measurements. No original resource section is linked.
+
+| Template | Offset | Size | Control evidence |
+| --- | --- | --- | --- |
+| MAILPREFS | `0x110AC0` | 168 × 64 | Delete Retrieved Mail 206, File Outgoing Messages 207, Folder 208 |
+| NEWFOLDER, CHANGEFOLDER | `0x113BE0`, `0x113C80` | 156 × 44, 156 × 54 | Name field 10 or 205, directory label 207 on Change |
+| OUTBASKET | `0x113D60` | 306 × 129 | List 99, five actions including Send and Send All |
+| INBASKET, FCFOLDER | `0x113E80`, `0x113F80` | 306 × 129 | Shared list geometry and Open, Delete, Close row |
+| FILECABINET | `0x114000` | 174 × 121 | Sizable frame, list 99, six actions on the right |
+| FCSELECT, FCSTORE | `0x1140C0`, `0x114160` | 170 × 101, 170 × 114 | Save vs. Store, Move 210 and Copy 211 in the latter |
+| READMAIL | `0x114800` | 332 × 154 | From 210, recipient combo 211, overlapping body controls 97 and 87 at (6,46), six actions |
+| CREATEMAIL | `0x114A40` | 332 × 149 | Subject 215, format 270/271, body 98 and 88 at (6,41), Out-Basket, Send Now, File It, Cancel and Options |
+| RECIPIENTLIST | `0x114C40` | 320 × 134 | TO/CC/BC 212–214, address book 245 and recipient list 99 |
+| EMAILOPTIONS | `0x1153E0` | 228 × 88 | Importance 280, sensitivity 244, receipt 241 and date fields 230/231 |
+
+String tables 22 and 32 supply Low, Normal, High and the sensitivity labels. The two body fields share a rectangle. One has a horizontal scrollbar. The draft switch and reader use that distinction. The resources do not establish the runtime focus sequence, initialization, filing semantics or host delivery behavior.
+
+The original templates specify 8-point Helv. The rebuild uses 8-point MS Sans Serif, centered modal windows, standard list boxes, local captions and sample data. The cabinet's list is inset to avoid clipping the bottom edge. The folder reader changes the return label and mnemonic so Alt+F still opens File It. Address details use a plain information box. Native Win16 custom drawing, small indicator controls, host-only fields and long-term storage remain open.
+
 ## CompuServe 3.0.1 and 2000 artwork
 
 The original PE resource directories identify these images. The reader accepts only the following complete files. Offsets are absolute byte positions. Addresses are preferred VAs from the image base and resource entry.

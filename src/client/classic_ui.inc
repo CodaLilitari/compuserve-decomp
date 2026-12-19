@@ -351,6 +351,7 @@ std::string input(HWND edit) {
 
 #if CIS_TARGET_ERA == 1995
 #include "wincim_services.inc"
+#include "wincim_mail.inc"
 #endif
 
 void selectRow(HWND panel, View& v, bool open) {
@@ -589,6 +590,9 @@ void navigate(int id) {
     if (terminal) { termPage=id; InvalidateRect(g_app.hwndMain,nullptr,FALSE); return; }
 #if CIS_TARGET_ERA == 1995
     if (id==Go || id==Find || id==Places) { services::open(id); return; }
+    if (id==Write || id==Inbox || id==Outbox || id==Cabinet || id==mail::preferences) {
+        mail::open(id); return;
+    }
 #endif
     if (csi && id==Home) id=Cabinet;
     if (id==Start) id=Home;
@@ -672,7 +676,7 @@ HMENU menus(HMENU& windows) {
         HMENU menu=CreatePopupMenu();
         for(auto& [cmd,title]:list) {
             UINT flags=cmd ? MF_STRING : MF_SEPARATOR;
-            if (cmd==Write || cmd==Print || cmd==unavailable) flags|=MF_GRAYED;
+            if ((cmd==Write && !cim) || cmd==Print || cmd==unavailable) flags|=MF_GRAYED;
             AppendMenuA(menu,flags,cmd,title);
         }
         AppendMenuA(bar,MF_POPUP,reinterpret_cast<UINT_PTR>(menu),name);
@@ -700,7 +704,11 @@ HMENU menus(HMENU& windows) {
             {off,"&Auto Pilot..."},{off,"&Terminal Emulation..."},{off,"&Rebuild Cabinet Indexes"},
             {off,"&Forum Database..."},{0,nullptr},{off,"&InfoPlex..."},{off,"Session &Logging"},{off,"&Debug Mode"}});
         HMENU prefs=CreatePopupMenu();
-        for (auto name:{"&General...","&Mail...","&Forums...","&News...","&CB Simulator...","&Terminal Emulation...","&Ribbon..."})
+        AppendMenuA(prefs,MF_STRING|MF_GRAYED,off,"&General...");
+#if CIS_TARGET_ERA == 1995
+        AppendMenuA(prefs,MF_STRING,mail::preferences,"&Mail...");
+#endif
+        for (auto name:{"&Forums...","&News...","&CB Simulator...","&Terminal Emulation...","&Ribbon..."})
             AppendMenuA(prefs,MF_STRING|MF_GRAYED,off,name);
         InsertMenuA(special,2,MF_POPUP|MF_BYPOSITION,reinterpret_cast<UINT_PTR>(prefs),"&Preferences");
         windows=group("&Window",{{Cascade,"&Cascade\tShift+F5"},{Tile,"&Tile\tShift+F4"},
