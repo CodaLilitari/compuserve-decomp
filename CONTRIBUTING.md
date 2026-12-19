@@ -1,5 +1,9 @@
 # Contributing to `compuserve-decomp`
 
+## Standing GUI parity requirement
+
+Every desktop change must move the client toward the documented appearance and behavior of its exact original release. Follow the [GUI acceptance criteria](AGENTS.md) for layout, input, artwork and runtime evidence. Keep original media optional and local. Users must be able to choose their own files in a first-run window, use built-in artwork and change that choice later without a script.
+
 ## Clean-Room & Legal Rules
 1. **Never commit proprietary retail CompuServe files** — no original `.exe`, `.dll`, `.hlp`, `.wav`, `.gif`, `.fon`, `.scr`, `.lib`, `.iso`, or `.img` files from CompuServe, H&R Block, SPRY, or AOL.
 2. Local archival baselines live strictly under `reference/` (gitignored) and are verified locally with `python3 tools/verify_reference.py`.
