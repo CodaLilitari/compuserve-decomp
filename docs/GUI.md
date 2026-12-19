@@ -10,7 +10,7 @@ On the first launch of each graphical client, click **Browse** for a file from y
 
 | Version | Files to select | What changes |
 | --- | --- | --- |
-| WinCIM 2.0.1 | Disk 2 `EXPLORE.LIB`, installed `WINCIM.EXE` and optional `CIMICONS.DLL` in any combination | The archive provides the banner and twelve Explore tiles. The executable provides ribbon and title icons. The library adds 16 choices to Customize Ribbon. |
+| WinCIM 2.0.1 | Disk 2 `EXPLORE.LIB`, installed `WINCIM.EXE` and optional `CIMICONS.DLL` in any combination | The archive provides the banner and twelve Explore tiles. The executable provides ribbon, title and news icons. The library adds 16 choices to Customize Ribbon. |
 | CompuServe 3.0.1 | `WINCIMR.DLL` | Startup picture, Home Desktop label and six two-state sidebar buttons |
 | CompuServe 2000 v5.0 | `resource.dll` | Startup picture and application icon |
 | VIDTEX 4.1 | No file needed | The terminal and RLE page have no optional artwork prompt. |
@@ -93,6 +93,39 @@ Start `wincim.exe --built-in` and open **Special → Preferences** (Alt+P, P). T
 
 Desktop options, screen fonts, terminal settings and ribbon assignments use the **Desktop v1** value under the same Windows profile key as Favorite Places. Key definitions accept labels of up to eight characters and text up to 80 characters. Only a trailing `^M` submits a command. Use sample text. There is no modem, host session, script interpreter, printer or file capture. Some controls are disabled. See the [measurements and manual references](REVERSE_ENGINEERING.md#wincim-201-preferences-and-terminal) for differences from the original.
 
+### Executive News
+
+WinCIM 2.0.1 has two news commands. **Services → News Headline** opens a small window over Explore. Choose **More** for the second example and **Cancel** to return. **Ctrl+E** opens the separate Executive News desktop. The dollar sign in the menu belongs to the historical label. This preview uses local examples without a subscription, charges or a live connection.
+
+| Special → Preferences → News | Services → News Headline |
+| --- | --- |
+| ![Four session options](screenshots/desktop-news-prefs.png) | ![Headline above the status bar](screenshots/desktop-news-headline.png) |
+| ![Personal and public folders, with the toolbox on the left](screenshots/desktop-news-folders.png) | ![Stories menu before marking](screenshots/desktop-news-menu.png) |
+
+#### Find and read a story
+
+Choose **COMPUTING → Search**, type `GIF` in Search Terms and leave Story Headline selected. The result is the graphics story. In Public, choose **News by Company Ticker** and search for `CIS` for the other example. **Current News** filters by wire. Choose **None**, select the first wire with Space, then choose **Search**. Clear is available only for the personal folder. Cancel to keep the examples.
+
+| Personal headline search | Company ticker |
+| --- | --- |
+| ![Search for GIF in COMPUTING](screenshots/desktop-news-search.png) | ![CIS in the ticker field](screenshots/desktop-news-ticker.png) |
+| ![Current News with one wire selected](screenshots/desktop-news-wires.png) | ![Cutoff date and clear all options](screenshots/desktop-news-clear.png) |
+
+1. Choose **COMPUTING → Browse**. Press Space on the first row. Selection and marking are independent.
+2. Choose **Preview → Get → Next**. Esc returns to the list with the second row selected and the first still marked. Press Esc again to close the list.
+3. Open **Stories → Retrieve Marked Stories**. Preview the first item, press Esc, then choose **Get All**. The session Filing Cabinet receives a copy in COMPUTING. The Delete Retrieved Stories preference applies to the personal folder only.
+4. Press **Ctrl+L** to leave, then **Ctrl+F** for the Filing Cabinet. Select **COMPUTING** and press Enter twice. The saved story uses its own reader.
+
+| Browse | Preview |
+| --- | --- |
+| ![Two sample headlines](screenshots/desktop-news-list.png) | ![Lead and destination](screenshots/desktop-news-preview.png) |
+| ![Reading the first story](screenshots/desktop-news-read.png) | ![First story still marked after Next](screenshots/desktop-news-marked-list.png) |
+| ![List for retrieval](screenshots/desktop-news-retrieve.png) | ![Preview with Unmark](screenshots/desktop-news-marked-preview.png) |
+
+![Reopened news item in the Filing Cabinet](screenshots/desktop-news-filed.png)
+
+The walkthrough and images use the rebuilt x86 `wincim.exe --built-in` on Wine 10, Xvfb, 960 × 640 at 96 DPI. Keyboard checks covered More, Ctrl+E, Browse, Space, Preview, Get, Next, Esc, marked retrieval, leaving and reopening the copy. Mouse checks selected folders and opened Search and Clear. The three searches above each returned one story. Clear was cancelled. Notices and creating, editing or deleting news folders remain disabled. The stories, dates, times, ticker tags and wire assignments are examples. See the [resource measurements](REVERSE_ENGINEERING.md#wincim-201-executive-news) for the historical basis and limits.
+
 ## The other desktops
 
 | Program | Operation | Preview |
@@ -131,7 +164,7 @@ The MinGW-w64 x86 tests passed on isolated desktops in Windows 11 Pro build 2630
 
 **WinCIM 2.0.1**
 
-The WinCIM mail fixture created and reopened a draft, applied message options and exercised filing, copying, moving and mail preferences. The preferences fixture checked that named templates resolve, rejected invalid settings and verified ribbon commands, duplicate detection and fallback icons. It does not drive the live preferences windows. The terminal and ribbon interaction walkthrough above is from Wine.
+The WinCIM mail fixture created and reopened a draft, applied message options and exercised filing, copying, moving and mail preferences. The preferences fixture checked that named templates resolve, including the twelve news resources, rejected invalid settings and verified ribbon commands, duplicate detection and fallback icons. It does not drive the live preferences windows. The terminal, ribbon and Executive News interaction walkthroughs are from Wine.
 
 Build and run `test_wincim_mail.exe` and `test_wincim_preferences.exe` in addition to the artwork test. The release-specific clients also passed the separate noninteractive artwork checks using matching local files.
 

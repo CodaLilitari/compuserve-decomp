@@ -7,7 +7,7 @@ struct Letter {
     std::string subject, body, from, date;
     Names recipients;
     int importance=1, sensitivity=0;
-    bool receipt=false, fixed=false;
+    bool receipt=false, fixed=false, story=false;
 };
 using Letters=std::vector<Letter>;
 struct Folder { std::string name; Letters letters; };
@@ -528,6 +528,9 @@ INT_PTR CALLBACK basketProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     bool remove=false;
     if (cmd==203) remove=confirm(h,"Delete this item from the local list?");
     else if (folder==outgoing) compose(h,entries(folder)[index],index);
+#if CIS_TARGET_ERA == 1995
+    else if (entries(folder)[index].story) remove=news::filed(h,folder,index);
+#endif
     else {
         Read view{entries(folder)[index],folder};
         auto result=dialog(h,"READMAIL",readProc,view);

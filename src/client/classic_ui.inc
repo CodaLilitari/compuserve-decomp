@@ -18,6 +18,7 @@ bool fixedWidth=false;
 constexpr int ribbonIds[]={Help,Places,Find,Home,Go,Stocks,Forecast,Inbox,Outbox,Cabinet,browserButton,Addresses,Quit};
 HICON ribbonIcons[std::size(ribbonIds)]{};
 HICON extraIcons[16]{};
+HICON newsIcons[8]{};
 #if CIS_TARGET_ERA == 1995
 #include "wincim_options.h"
 #endif
@@ -74,7 +75,11 @@ bool importRibbon(const wchar_t* path) {
     };
     localIcon=icon(0x1210a0);
     for(size_t i=0;i<std::size(offsets);++i) ribbonIcons[i]=icon(offsets[i]);
-    return localIcon && std::all_of(std::begin(ribbonIcons),std::end(ribbonIcons),[](HICON h){return h!=nullptr;});
+    // Toolbox 65-70, Select Folder 51 and News Headline 98.
+    constexpr unsigned newsOffsets[]={0x12d0a0,0x12d3a0,0x12d6a0,0x12d9a0,0x12dca0,0x12dfa0,0x12a6a0,0x1333a0};
+    for (size_t i=0;i<std::size(newsOffsets);++i) newsIcons[i]=icon(newsOffsets[i]);
+    return localIcon && std::all_of(std::begin(newsIcons),std::end(newsIcons),[](HICON h){return h!=nullptr;})
+        && std::all_of(std::begin(ribbonIcons),std::end(ribbonIcons),[](HICON h){return h!=nullptr;});
 }
 
 // Optional 2.0.1 icon library. Pin the complete NE file before reading any DIB.
@@ -205,6 +210,10 @@ void splash(HWND owner) {
 }
 
 void releaseIcons() {
+    for (auto& icon:newsIcons) {
+        if (icon) DestroyIcon(icon);
+        icon=nullptr;
+    }
     for (auto& icon:extraIcons) {
         if (icon) DestroyIcon(icon);
         icon=nullptr;
@@ -387,9 +396,11 @@ std::string input(HWND edit) {
 
 #if CIS_TARGET_ERA == 1995
 #include "wincim_services.inc"
+namespace news { bool filed(HWND,int,int&); }
 #include "wincim_mail.inc"
 #include "wincim_preferences.inc"
 #include "wincim_terminal.inc"
+#include "wincim_news.inc"
 #endif
 
 void selectRow(HWND panel, View& v, bool open) {
@@ -663,6 +674,15 @@ void navigate(int id) {
     if (id==Quit) { PostMessageA(g_app.hwndMain,WM_CLOSE,0,0); return; }
     if (terminal) { termPage=id; InvalidateRect(g_app.hwndMain,nullptr,FALSE); return; }
 #if CIS_TARGET_ERA == 1995
+    if (id==ExecutiveNews) { news::enter();return; }
+    if (id==News) { news::showHeadline();return; }
+    if (id==news::preferences) { mail::dialog(g_app.hwndMain,"ENSPREFS",news::preferencesProc,news::options);return; }
+    if (news::active()) {
+        if (id==news::folderCommand) {news::showFolders();return;}
+        if (id==news::retrieve) {news::marked(g_app.hwndMain);return;}
+        if (id==news::toolsCommand) {ShowWindow(news::tools,SW_SHOW);BringWindowToTop(news::tools);return;}
+        if (id==prefs::leave) {news::leave();return;}
+    }
     if (id==prefs::general || id==prefs::customize || id==prefs::termSettings || id==prefs::setKeys) {
         prefs::open(id); return;
     }
@@ -683,6 +703,7 @@ void navigate(int id) {
     if (id==Write || id==Inbox || id==Outbox || id==Cabinet || id==mail::preferences) {
         mail::open(id); return;
     }
+    if (news::active() && !news::leave()) return;
 #endif
     if (csi && id==Home) id=Cabinet;
     if (id==Start) id=Home;
@@ -759,6 +780,10 @@ void action(int cmd) {
     case Cascade: SendMessageA(workspace,WM_MDICASCADE,0,0); break;
     case Tile: SendMessageA(workspace,WM_MDITILE,0,0); break;
     case CloseAll:
+#if CIS_TARGET_ERA == 1995
+        if (news::active() && !news::leave()) break;
+        if (news::headline) DestroyWindow(news::headline);
+#endif
         while(HWND panel=active()) closePanel(panel);
         break;
     case About:
@@ -797,11 +822,19 @@ HMENU menus(HMENU& windows,bool asciiMode=false) {
         group("&Services",{{Places,"Favorite &Places..."},{Find,"&Find..."},{0,nullptr},
             {Home,"E&xplore..."},{Go,"&Go...\tCtrl+G"},{0,nullptr},{off,"&Internet Browser"},{0,nullptr},
             {off,"What's &New..."},{off,"&Special Events..."},{News,"News &Headline..."},{0,nullptr},
-            {off,"&Executive News ($)\tCtrl+E"},{Stocks,"&Quotes..."},{off,"Po&rtfolio..."},
+            {ExecutiveNews,"&Executive News ($)\tCtrl+E"},{Stocks,"&Quotes..."},{off,"Po&rtfolio..."},
             {Forecast,"&Weather..."},{0,nullptr},{Chat,"&CB Simulator"}});
 #if CIS_TARGET_ERA == 1995
         HMENU special=nullptr;
-        if (asciiMode) {
+        if (news::active()) {
+            ModifyMenuA(file,8,MF_BYPOSITION|MF_STRING,prefs::leave,"&Leave\tCtrl+L");
+            group("S&tories",{{news::folderCommand,"&Select Folder..."},{news::retrieve,"&Retrieve Marked Stories..."},
+                {0,nullptr},{off,"&Create Folder..."},{off,"&Update Folder..."},{off,"&Delete Folder"},
+                {0,nullptr},{off,"&Notices"}});
+            special=group("S&pecial",{{Accounts,"&Connection Info..."},{news::toolsCommand,"&Toolbox..."},{0,nullptr},
+                {Inbox,"&In-Basket..."},{Outbox,"&Out-Basket..."},{Cabinet,"&Filing Cabinet...\tCtrl+F"},
+                {Addresses,"Address &Book...\tCtrl+A"}});
+        } else if (asciiMode) {
             ModifyMenuA(file,8,MF_BYPOSITION|MF_STRING,prefs::leave,"&Leave\tCtrl+L");
             special=group("S&pecial",{{prefs::viewBuffer,"&View Buffer"},{prefs::viewTerminal,"View &Terminal"},
                 {off,"Record to &Printer"},{off,"Record in &File..."},{0,nullptr},
@@ -820,11 +853,12 @@ HMENU menus(HMENU& windows,bool asciiMode=false) {
         HMENU preferences=CreatePopupMenu();
         AppendMenuA(preferences,MF_STRING,prefs::general,"&General...");
         AppendMenuA(preferences,MF_STRING,mail::preferences,"&Mail...");
-        for (auto name:{"&Forums...","&News...","&CB Simulator..."})
-            AppendMenuA(preferences,MF_STRING|MF_GRAYED,off,name);
+        AppendMenuA(preferences,MF_STRING|MF_GRAYED,off,"&Forums...");
+        AppendMenuA(preferences,MF_STRING,news::preferences,"&News...");
+        AppendMenuA(preferences,MF_STRING|MF_GRAYED,off,"&CB Simulator...");
         AppendMenuA(preferences,MF_STRING,prefs::termSettings,"&Terminal Emulation...");
         AppendMenuA(preferences,MF_STRING,prefs::customize,"&Ribbon...");
-        InsertMenuA(special,asciiMode?8:2,MF_POPUP|MF_BYPOSITION,reinterpret_cast<UINT_PTR>(preferences),"&Preferences");
+        InsertMenuA(special,news::active()?1:asciiMode?8:2,MF_POPUP|MF_BYPOSITION,reinterpret_cast<UINT_PTR>(preferences),"&Preferences");
 #endif
         windows=group("&Window",{{Cascade,"&Cascade\tShift+F5"},{Tile,"&Tile\tShift+F4"},
             {arrangeIcons,"Arrange &Icons"},{CloseAll,"Close &All"}});
@@ -894,7 +928,7 @@ void buildFrame(HWND hwnd,HMENU windows) {
     else {
         CLIENTCREATESTRUCT cc{windows,2000};
         workspace=CreateWindowExA(WS_EX_CLIENTEDGE,"MDICLIENT","",
-            WS_CHILD|WS_VISIBLE|WS_CLIPCHILDREN|WS_VSCROLL|WS_HSCROLL|MDIS_ALLCHILDSTYLES,
+            WS_CHILD|WS_VISIBLE|WS_CLIPCHILDREN|WS_CLIPSIBLINGS|WS_VSCROLL|WS_HSCROLL|MDIS_ALLCHILDSTYLES,
             0,0,1,1,hwnd,nullptr,g_app.hInst,&cc);
     }
     attach_status_bar(hwnd,"Ready",g_app.online?"Local connection":"Offline",g_app.online?"70000,1234":"");
@@ -909,6 +943,9 @@ void resizeFrame(HWND hwnd) {
     RECT sr{}; GetWindowRect(g_app.hwndStatus,&sr);
     int x=csi?128:0, h=r.bottom-barHeight-(sr.bottom-sr.top);
     MoveWindow(workspace,x,barHeight,r.right-x,h,TRUE);
+#if CIS_TARGET_ERA == 1995
+    news::fit();
+#endif
     if (csi && active()) MoveWindow(active(),0,0,r.right-x,h,TRUE);
 }
 
@@ -962,9 +999,10 @@ LRESULT CALLBACK frameProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
 #if CIS_TARGET_ERA == 1995
     case prefs::refreshMenu: {
         if (!workspace || !IsWindow(workspace)) return 0;
-        bool asciiMode=prefs::viewing(active());
+        bool asciiMode=!news::active() && prefs::viewing(active());
         HMENU current=GetMenu(hwnd);
-        if (asciiMode!=(GetMenuState(current,prefs::viewBuffer,MF_BYCOMMAND)!=UINT(-1))) {
+        if (asciiMode!=(GetMenuState(current,prefs::viewBuffer,MF_BYCOMMAND)!=UINT(-1)) ||
+            news::active()!=(GetMenuState(current,news::folderCommand,MF_BYCOMMAND)!=UINT(-1))) {
             HMENU windows=nullptr, bar=menus(windows,asciiMode);
             auto old=reinterpret_cast<HMENU>(SendMessageA(workspace,WM_MDISETMENU,
                 reinterpret_cast<WPARAM>(bar),reinterpret_cast<LPARAM>(windows)));
@@ -973,6 +1011,7 @@ LRESULT CALLBACK frameProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
             CheckMenuItem(current,fixedFont,MF_BYCOMMAND|(fixedWidth?MF_CHECKED:MF_UNCHECKED));
             DrawMenuBar(hwnd);
         }
+        if (news::active()) news::markState();
         if (asciiMode) {
             EnableMenuItem(current,prefs::viewBuffer,MF_BYCOMMAND|(prefs::screen.buffer?MF_GRAYED:MF_ENABLED));
             EnableMenuItem(current,prefs::viewTerminal,MF_BYCOMMAND|(prefs::screen.buffer?MF_ENABLED:MF_GRAYED));
@@ -1041,7 +1080,9 @@ LRESULT CALLBACK frameProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
 
 bool shortcut(MSG& m) {
 #if CIS_TARGET_ERA == 1995
-    if ((m.message==WM_KEYDOWN || m.message==WM_SYSKEYDOWN) && prefs::handleKey(m,active())) return true;
+    if (news::handle(m)) return true;
+    if (!news::active() && (m.message==WM_KEYDOWN || m.message==WM_SYSKEYDOWN) && prefs::handleKey(m,active())) return true;
+    if (news::active() && m.message==WM_KEYDOWN && m.wParam==VK_ESCAPE) {news::leave();return true;}
 #endif
     if (m.message!=WM_KEYDOWN || terminal) return false;
     HWND focus=GetFocus(), panel=active();

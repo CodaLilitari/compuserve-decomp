@@ -99,7 +99,7 @@ if(WIN32)
         target_link_options(${_ename} PRIVATE ${CIS_WIN32_LINK_FLAGS})
     endforeach()
 
-    set(WINCIM_DIALOGS src/client/wincim_services.rc src/client/wincim_mail.rc src/client/wincim_preferences.rc)
+    set(WINCIM_DIALOGS src/client/wincim_services.rc src/client/wincim_mail.rc src/client/wincim_preferences.rc src/client/wincim_news.rc)
     target_sources(wincim PRIVATE ${WINCIM_DIALOGS})
 
     add_executable(wcs2000 WIN32 src/client/multi_era_ui.cpp)

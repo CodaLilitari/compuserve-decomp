@@ -86,6 +86,28 @@ The optional Win16 CIMICONS.DLL contains RT_ICON IDs 1–16. The 32 × 32 four-b
 
 The WinCIM manual documents [the buffer and key definitions, printed pp. 80, 83–85](https://archive.computerhistory.org/resources/access/text/2024/06/102751645-05-01-acc.pdf#page=88), [General Preferences, pp. 132–133](https://archive.computerhistory.org/resources/access/text/2024/06/102751645-05-01-acc.pdf#page=140) and [ribbon assignment, p. 139](https://archive.computerhistory.org/resources/access/text/2024/06/102751645-05-01-acc.pdf#page=147). The manual describes an earlier edition. Use the release resources for exact labels and dimensions. The 15 activities, sample pages, input handling, font limits, defaults and profile storage in this reconstruction need comparison with a running 2.0.1 installation.
 
+## WinCIM 2.0.1 Executive News
+
+Absolute hexadecimal offsets in the English WINCIM.EXE identified above. Sizes are dialog units. The [rebuilt resources](../src/client/wincim_news.rc) use 8-point MS Sans Serif for the original 8-point Helv. The ENSMENU resource at 10E6E0 distinguishes the Stories menu from the regular Services menu. String blocks 12 and 13 at 11B360 and 11B520 include browse and search titles and the warning on leaving with marks.
+
+| Dialog | Offset | Size |
+| --- | --- | --- |
+| ENSPREFS | 10FF20 | 190 × 69 |
+| HEADLINENEWS | 117DA0 | 336 × 46 |
+| SEARCHFOLDER | 112F00 | 278 × 113 |
+| SELECTFOLDER | 113260 | 178 × 98 |
+| STORYLIST | 1133C0 | 272 × 114 |
+| STORYBOX | 113460 | 272 × 125 |
+| FCSTORYBOX | 113560 | 260 × 127 |
+| CLEARFOLDER | 113600 | 156 × 64 |
+| MARKEDSTORIES | 1136E0 | 220 × 111 |
+| PREVIEWBOX | 113860 | 256 × 91 |
+| MARKEDPREVIEW | 113980 | 256 × 91 |
+
+With a matching local executable the ribbon reader also decodes eight 768-byte icon resources. Entries 65–70 start at 12D0A0, 12D3A0, 12D6A0, 12D9A0, 12DCA0 and 12DFA0. Select Folder (51) and News Headline (98) start at 12A6A0 and 1333A0. The first toolbox assignment is inferred. The built-in buttons use project drawings.
+
+The [earlier WinCIM manual](https://archive.computerhistory.org/resources/access/text/2024/06/102751645-05-01-acc.pdf#page=40) illustrates the vertical toolbox and describes browsing, searching and filing marked stories on printed pages 32–38. [News Preferences](https://archive.computerhistory.org/resources/access/text/2024/06/102751645-05-01-acc.pdf#page=145) describes the personal-folder deletion option. The manual informs behavior across releases. Toolbox spacing, sample content, local matching, headline cycling, window ownership and centering are reconstruction choices. The named resource test covers the eleven templates and the additional ENSTOOLS dialog. See the [offline exercise](GUI.md#executive-news) for the interaction checks.
+
 ## CompuServe 3.0.1 and 2000 artwork
 
 The original PE resource directories identify these images. The reader accepts only the following complete files. Offsets are absolute byte positions. Addresses are preferred VAs from the image base and resource entry.

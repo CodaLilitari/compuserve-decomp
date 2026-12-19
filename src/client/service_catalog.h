@@ -8,7 +8,7 @@ namespace classic {
 enum Command {
     Home = 101, Places, Find, Go, Accounts, News, Forecast, Stocks, Inbox, Outbox,
     Cabinet, Addresses, Forums, Chat, Graphic, Help, About, Quit, Copy, SelectAll,
-    Cascade, Tile, CloseAll, Start, Tasks, MainMenu, Channels, Print, Write, Settings,
+    Cascade, Tile, CloseAll, Start, Tasks, MainMenu, Channels, Print, Write, Settings, ExecutiveNews,
     Category = 201, Media, Computing, Internet, Education, Sports, Professional,
     Finance, Leisure, Entertainment, Travel, Shopping
 };
@@ -32,6 +32,9 @@ inline constexpr Link sections[] = {
 inline constexpr Link destinations[] = {
     {Home, "Explore Services", "MAIN"}, {Places, "Favorite Places", "PLACES"},
     {Find, "Find", "FIND"}, {Go, "Go", "GO"}, {Accounts, "Connection Info", "SESSION"},
+#if CIS_TARGET_ERA == 1995
+    {ExecutiveNews, "Executive News", "ENS"},
+#endif
     {News, "News Headlines", "HEADLINES"}, {Forecast, "Weather", "WEATHER"},
     {Stocks, "Quotes", "QUOTES"}, {Inbox, "In-Basket", "MAIL"}, {Outbox, "Out-Basket", "OUTBOX"},
     {Cabinet, "Filing Cabinet", "CABINET"}, {Addresses, "Address Book", "ADDRESS"},

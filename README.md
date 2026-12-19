@@ -39,6 +39,12 @@ Use [WinCIM desktop preferences](docs/GUI.md#desktop-preferences-and-terminal-em
 | --- | --- |
 | ![Choose an icon, activity and slot](docs/screenshots/desktop-ribbon.png) | ![Weather opened with Alt+1](docs/screenshots/desktop-terminal.png) |
 
+In WinCIM 2.0.1 press **Ctrl+E** for [Executive News](docs/GUI.md#executive-news). Browse the sample folder, mark a story with Space, then use **Stories → Retrieve Marked Stories → Get All**. Reopen the copy in the Filing Cabinet with **Ctrl+F**. The stories and folders last for this session.
+
+| Executive News | Marked story preview |
+| --- | --- |
+| ![Select a personal or public folder](docs/screenshots/desktop-news-folders.png) | ![Preview before filing](docs/screenshots/desktop-news-marked-preview.png) |
+
 Start any client without arguments for the interactive interface. The [desktop guide](docs/GUI.md) covers navigation, historical evidence, limitations, and optional local artwork for all three graphical clients. The demo runs on loopback. The original engineering views remain available under [diagnostics](docs/SCREENSHOTS.md).
 
 | WinCIM 2.0.1 | CompuServe 3.0.1 |

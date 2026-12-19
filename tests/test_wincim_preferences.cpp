@@ -25,7 +25,10 @@ void check(bool ok,int line) {
 int main() {
     HINSTANCE instance=GetModuleHandleA(nullptr);
     for (auto name:{"GENERALPREFS","SETFUNCTIONKEYS","SETFONTS","TERMINAL_QUERY","TERMPREFS",
-                    "CHANGERIBBON","INBASKET","OUTBASKET","GOTOBOX","FAVORITEPLACES"})
+                    "CHANGERIBBON","INBASKET","OUTBASKET","GOTOBOX","FAVORITEPLACES",
+                    "ENSPREFS","HEADLINENEWS","SELECTFOLDER","ENSTOOLS","SEARCHFOLDER",
+                    "CLEARFOLDER","STORYLIST","STORYBOX","FCSTORYBOX","PREVIEWBOX",
+                    "MARKEDSTORIES","MARKEDPREVIEW"})
         CHECK(FindResourceA(instance,name,MAKEINTRESOURCEA(5))!=nullptr);
     using namespace prefs;
     CHECK(current.valid());
