@@ -14,7 +14,7 @@ HFONT displayFont = nullptr, terminalFont = nullptr;
 cis::ImageRGBA tiles[12], header;
 bool hasArt = false;
 constexpr int browserButton=409, arrangeIcons=410, fixedFont=411, unavailable=412;
-constexpr int connectCommand=424, disconnectCommand=425, getMail=426, sendReceive=427;
+constexpr int connectCommand=424, disconnectCommand=425, getMail=426, sendReceive=427, searchMail=428;
 bool fixedWidth=false;
 constexpr int ribbonIds[]={Help,Places,Find,Home,Go,Stocks,Forecast,Inbox,Outbox,Cabinet,browserButton,Addresses,Quit};
 HICON ribbonIcons[std::size(ribbonIds)]{};
@@ -24,7 +24,6 @@ HICON newsIcons[8]{};
 #include "wincim_options.h"
 #endif
 HICON localIcon=nullptr;
-std::string connectionText; // Shown under Connection Info once somebody has signed on
 int termPage = Home;
 std::string entry, termMessage;
 
@@ -283,7 +282,6 @@ Rows contents(int id) {
         rows.push_back({"Using CompuServe","Select a service or press Ctrl+G and enter a keyword such as MAIL, WEATHER, QUOTES or FORUMS.\r\n\r\nUse Enter to open a selection. Press Esc to close the active service.\r\n\r\nThis recreation uses only the local demonstration service."});
         link(Places); link(Accounts); break;
     case Accounts:
-        if (!connectionText.empty()) { rows.push_back({"Connection",connectionText}); break; }
         rows.push_back({"Local session",g_app.online ? "Connected to the local demonstration service.\r\n\r\nMember ID: 70000,1234" :
             "The local service could not be started."}); break;
     case Computing: link(Forums); link(Graphic); link(Help); break;
@@ -803,7 +801,7 @@ HMENU menus(HMENU& windows,bool asciiMode=false) {
                 {Accounts,"&Connection Info..."},{0,nullptr},{Inbox,"&In-Basket..."},{Outbox,"&Out-Basket..."},
                 {Cabinet,"&Filing Cabinet...\tCtrl+F"},{Addresses,"Address &Book...\tCtrl+A"}});
         } else {
-        group("&Mail",{{getMail,"&Get New Mail"},{off,"Search &New Mail..."},{Write,"&Create/Send Mail..."},
+        group("&Mail",{{getMail,"&Get New Mail"},{searchMail,"Search &New Mail..."},{Write,"&Create/Send Mail..."},
             {sendReceive,"Send/&Receive All Mail..."},{off,"&Send File..."},{0,nullptr},{Inbox,"&In-Basket..."},
             {Outbox,"&Out-Basket..."},{Cabinet,"&Filing Cabinet...\tCtrl+F"},{Addresses,"&Address Book...\tCtrl+A"},
             {0,nullptr},{off,"Create Forum &Message..."},{0,nullptr},{off,"Member &Directory..."}});

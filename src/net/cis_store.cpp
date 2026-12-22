@@ -1,9 +1,11 @@
 #include "cis_store.h"
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <random>
 #include <sstream>
+#include <tuple>
 
 namespace cis {
 
@@ -115,18 +117,38 @@ bool read_file(const fs::path& path, std::string& out) {
     return true;
 }
 
+std::string write_time(const DosTimestamp& t) {
+    char out[40];
+    std::snprintf(out, sizeof(out), "%04d-%02d-%02d %02d:%02d:%02d", t.date.year, t.date.month, t.date.day, t.hour,
+                  t.minute, t.second);
+    return out;
+}
+
+bool read_time(const std::string& text, DosTimestamp& out) {
+    unsigned v[6];
+    if (std::sscanf(text.c_str(), "%4u-%2u-%2u %2u:%2u:%2u", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6) return false;
+    out = {{static_cast<uint16_t>(v[0]), static_cast<uint8_t>(v[1]), static_cast<uint8_t>(v[2])},
+           static_cast<uint8_t>(v[3]), static_cast<uint8_t>(v[4]), static_cast<uint8_t>(v[5])};
+    return true;
+}
+
+bool visible(const MailItem& m, const DosTimestamp& now) {
+    return !(m.has_release && earlier(now, m.release)) && !(m.has_expiry && !earlier(now, m.expiry));
+}
+
 std::string store_item(const MailItem& m) {
     std::ostringstream out;
-    char when[40];
-    std::snprintf(when, sizeof(when), "%04d-%02d-%02d %02d:%02d:%02d", m.sent.date.year, m.sent.date.month,
-                  m.sent.date.day, m.sent.hour, m.sent.minute, m.sent.second);
     out << kItemTitle << "\nFrom\t" << m.sender.id << '\t' << escape(m.sender.name) << "\nSubject\t"
-        << escape(m.subject) << "\nSent\t" << when << "\nAttributes\t" << m.attributes.word() << '\n';
+        << escape(m.subject) << "\nSent\t" << write_time(m.sent) << "\nAttributes\t" << m.attributes.word() << '\n';
+    if (!m.id.empty()) out << "Id\t" << escape(m.id) << '\n';
+    if (!m.in_reply_to.empty()) out << "Reply\t" << escape(m.in_reply_to) << '\n';
+    if (m.has_release) out << "Release\t" << write_time(m.release) << '\n';
+    if (m.has_expiry) out << "Expires\t" << write_time(m.expiry) << '\n';
     for (const auto& r : m.recipients)
         out << "To\t" << int{r.type} << '\t' << r.attributes.word() << '\t' << escape(r.party.address) << '\t'
             << escape(r.party.name) << '\n';
     for (const auto& p : m.parts)
-        out << "Part\t" << int{p.type} << '\t' << p.bytes.size() << '\t' << escape(p.name) << '\t'
+        out << "Part\t" << int{p.type} << '\t' << p.bytes.size() << '\t' << escape(p.file_name) << '\t'
             << escape(p.description) << '\n';
     out << '\n';
     for (const auto& p : m.parts) out << p.bytes;
@@ -159,11 +181,15 @@ bool load_item(const std::string& bytes, MailItem& m) {
             m.attributes = mail::Attributes::from(static_cast<uint16_t>(a));
         }
         else if (f[0] == "Sent" && f.size() == 2) {
-            unsigned v[6];
-            if (std::sscanf(f[1].c_str(), "%4u-%2u-%2u %2u:%2u:%2u", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6) return false;
-            m.sent = {{static_cast<uint16_t>(v[0]), static_cast<uint8_t>(v[1]), static_cast<uint8_t>(v[2])},
-                      static_cast<uint8_t>(v[3]), static_cast<uint8_t>(v[4]), static_cast<uint8_t>(v[5])};
-            sent = true;
+            if (!(sent = read_time(f[1], m.sent))) return false;
+        }
+        else if (f[0] == "Id" && f.size() == 2) m.id = unescape(f[1]);
+        else if (f[0] == "Reply" && f.size() == 2) m.in_reply_to = unescape(f[1]);
+        else if (f[0] == "Release" && f.size() == 2) {
+            if (!(m.has_release = read_time(f[1], m.release))) return false;
+        }
+        else if (f[0] == "Expires" && f.size() == 2) {
+            if (!(m.has_expiry = read_time(f[1], m.expiry))) return false;
         }
         else if (f[0] == "To" && f.size() == 5) {
             if (!read_number(f[1], 0xFF, a) || !read_number(f[2], 0xFFFF, b)) return false;
@@ -199,6 +225,27 @@ bool normalize_member_id(const std::string& text, std::string& out) {
     if (id[0] == '0') return false;
     out = id;
     return true;
+}
+
+DosTimestamp host_time() {
+    const std::time_t t = std::time(nullptr);
+    std::tm parts{};
+#ifdef _WIN32
+    localtime_s(&parts, &t);
+#else
+    localtime_r(&t, &parts);
+#endif
+    return {{static_cast<uint16_t>(parts.tm_year + 1900), static_cast<uint8_t>(parts.tm_mon + 1),
+             static_cast<uint8_t>(parts.tm_mday)},
+            static_cast<uint8_t>(parts.tm_hour), static_cast<uint8_t>(parts.tm_min),
+            static_cast<uint8_t>(std::min(parts.tm_sec, 59))};
+}
+
+bool earlier(const DosTimestamp& a, const DosTimestamp& b) {
+    const auto order = [](const DosTimestamp& t) {
+        return std::make_tuple(t.date.year, t.date.month, t.date.day, t.hour, t.minute, t.second);
+    };
+    return order(a) < order(b);
 }
 
 uint32_t MailItem::size() const {
@@ -276,6 +323,7 @@ void Store::load_mailbox(Entry& e) {
     if (read_file(mailbox_path(e.member.id) / "last", last) && read_number(last, 0xFFFF, number))
         e.last_number = static_cast<uint16_t>(number);
     if (!e.mail.empty()) e.last_number = std::max(e.last_number, e.mail.back()->number);
+    if (read_file(mailbox_path(e.member.id) / "visit", last)) e.known_visit = read_time(last, e.last_visit);
 }
 
 bool Store::save_members(std::string& error) const {
@@ -364,9 +412,41 @@ bool Store::sign_on(const std::string& id, const std::string& password, Member& 
     return different == 0;
 }
 
+DosTimestamp Store::visit(const std::string& id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const DosTimestamp now = host_time();
+    const auto found = entries_.find(id);
+    if (found == entries_.end()) return now;
+    Entry& e = found->second;
+    const DosTimestamp before = e.known_visit ? e.last_visit : now;
+    e.known_visit = true;
+    e.last_visit = now;
+    if (!directory_.empty()) {
+        std::error_code problem;
+        fs::create_directories(mailbox_path(id), problem);
+        write_file(mailbox_path(id) / "visit", write_time(now)); // Nothing depends on it.
+    }
+    return before;
+}
+
+bool Store::has_room(const Entry& e, size_t size) {
+    return size <= kMaxItemSize && e.mail.size() < kMaxItems && e.bytes + size <= kMaxMailbox;
+}
+
+Store::Delivery Store::check(const std::string& to, size_t size) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::string key;
+    if (!normalize_member_id(to, key)) return Delivery::Unknown;
+    const auto found = entries_.find(key);
+    if (found == entries_.end()) return Delivery::Unknown;
+    return has_room(found->second, size) ? Delivery::Done : Delivery::Full;
+}
+
 Store::Delivery Store::deliver(const std::string& to, MailItem item) {
     item.sender.name = clean(item.sender.name, 60);
     item.subject = clean(item.subject, 200);
+    item.id = clean(item.id, 100);
+    item.in_reply_to = clean(item.in_reply_to, 100);
     const uint32_t size = item.size();
 
     std::lock_guard<std::mutex> lock(mutex_);
@@ -375,7 +455,10 @@ Store::Delivery Store::deliver(const std::string& to, MailItem item) {
     const auto found = entries_.find(key);
     if (found == entries_.end()) return Delivery::Unknown;
     Entry& e = found->second;
-    if (size > kMaxItemSize || e.mail.size() >= kMaxItems || e.bytes + size > kMaxMailbox) return Delivery::Full;
+    const DosTimestamp now = host_time();
+    for (size_t i = e.mail.size(); i-- > 0;)
+        if (e.mail[i]->has_expiry && !earlier(now, e.mail[i]->expiry)) erase(e, i);
+    if (!has_room(e, size)) return Delivery::Full;
     if (e.last_number == 0xFFFF) {
         // All numbers were used once. Go on behind the newest message when it makes room.
         e.last_number = e.mail.empty() ? uint16_t{0} : e.mail.back()->number;
@@ -400,10 +483,11 @@ Store::Delivery Store::deliver(const std::string& to, MailItem item) {
 std::vector<MailPtr> Store::list(const std::string& id, uint16_t after) const {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<MailPtr> out;
+    const DosTimestamp now = host_time();
     const auto found = entries_.find(id);
     if (found != entries_.end())
         for (const auto& m : found->second.mail)
-            if (m->number > after) out.push_back(m);
+            if (m->number > after && visible(*m, now)) out.push_back(m);
     return out;
 }
 
@@ -412,27 +496,32 @@ MailPtr Store::read(const std::string& id, uint16_t number) const {
     const auto found = entries_.find(id);
     if (found != entries_.end())
         for (const auto& m : found->second.mail)
-            if (m->number == number) return m;
+            if (m->number == number && visible(*m, host_time())) return m;
     return nullptr;
+}
+
+bool Store::erase(Entry& e, size_t index) {
+    const MailPtr m = e.mail[index];
+    if (!directory_.empty()) {
+        char name[16];
+        std::snprintf(name, sizeof(name), "%05u.txt", unsigned{m->number});
+        std::error_code problem;
+        fs::remove(mailbox_path(e.member.id) / name, problem);
+        if (problem) return false;
+    }
+    e.bytes -= m->size();
+    e.mail.erase(e.mail.begin() + static_cast<std::ptrdiff_t>(index));
+    return true;
 }
 
 bool Store::remove(const std::string& id, uint16_t number) {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto found = entries_.find(id);
     if (found == entries_.end()) return false;
-    auto& mail = found->second.mail;
-    const auto at = std::find_if(mail.begin(), mail.end(), [&](const MailPtr& m) { return m->number == number; });
-    if (at == mail.end()) return false;
-    if (!directory_.empty()) {
-        char name[16];
-        std::snprintf(name, sizeof(name), "%05u.txt", unsigned{number});
-        std::error_code problem;
-        fs::remove(mailbox_path(id) / name, problem);
-        if (problem) return false;
-    }
-    found->second.bytes -= (*at)->size();
-    mail.erase(at);
-    return true;
+    const auto& mail = found->second.mail;
+    for (size_t i = 0; i < mail.size(); ++i)
+        if (mail[i]->number == number && visible(*mail[i], host_time())) return erase(found->second, i);
+    return false;
 }
 
 } // namespace cis

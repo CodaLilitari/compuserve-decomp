@@ -64,26 +64,42 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     }
     case 1:
         for (auto mode : {HmiText::ZeroEnded, HmiText::Sixbit, HmiText::SixbitLatin1}) {
+            mail_round_trip<mail::ConfigRequest>(bytes, mode);
+            mail_round_trip<mail::Config>(bytes, mode);
             mail_round_trip<mail::SearchRequest>(bytes, mode);
             mail_round_trip<mail::SearchReply>(bytes, mode);
             mail_round_trip<mail::HeaderRequest>(bytes, mode);
             mail_round_trip<mail::Header>(bytes, mode);
+            mail_round_trip<mail::RecipientsRequest>(bytes, mode);
+            mail_round_trip<mail::RecipientsReply>(bytes, mode);
             mail_round_trip<mail::ReadRequest>(bytes, mode);
-            mail_round_trip<mail::SendHeader>(bytes, mode);
             mail_round_trip<mail::SendReply>(bytes, mode);
             mail_round_trip<mail::ContentStart>(bytes, mode);
             mail_round_trip<mail::Confirmation>(bytes, mode);
-            mail_round_trip<std::vector<mail::Disposition>>(bytes, mode);
-            mail_round_trip<std::vector<mail::DispositionResult>>(bytes, mode);
+            mail_round_trip<mail::Dispositions>(bytes, mode);
+            mail_round_trip<mail::DispositionFailures>(bytes, mode);
+            // Whoever announces more recipients than follow keeps only those that are there.
+            mail::SendHeader header, again;
+            if (mail::decode(bytes, mode, header)) must(mail::decode(mail::encode(header, mode), mode, again));
+            std::vector<mail::Recipient> recipients;
+            must(mail::decode_recipients(bytes, mode, recipients) || recipients.empty());
+            Welcome welcome, welcome_again;
+            if (decode(bytes, mode, welcome)) must(decode(encode(welcome, mode), mode, welcome_again));
             std::string piece;
-            for (uint8_t type : {0, 1}) mail::decode_data(bytes, pti::EMP_READ_CONTENTS, type, mode, piece);
+            for (uint8_t type : {mail::kAsShown, mail::kBinary}) mail::decode_data(bytes, pti::EMP_READ_CONTENTS, type, mode, piece);
+        }
+        for (uint8_t type : {mail::kAsShown, mail::kReformattable, mail::kTextFile}) {
+            // Text that was read once stays the same.
+            const std::string lines = mail::read_text(type, text);
+            must(lines.size() <= size);
+            must(type != mail::kReformattable || mail::read_text(type, mail::write_text(type, lines)) == lines);
         }
         break;
     case 2:
         links(data, size);
         break;
     case 3: {
-        TerminalStart start("#WCC2.0", {{1, 3}, {2, 4}});
+        TerminalStart start("#A", {{1, 3}, {2, 4}});
         for (uint8_t c : bytes) must(start.receive(c).size() < 100);
         must(start.text().size() <= 4000);
         ProtocolStart line, again;
@@ -95,6 +111,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         std::string id;
         parse_protocol_list(text, list);
         parse_identification(text, id);
+        uint8_t protocol = 0;
+        must(!decode_invoke(bytes, protocol) || protocol > 1);
         break;
     }
     case 4: {

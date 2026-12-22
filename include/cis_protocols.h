@@ -73,15 +73,16 @@ namespace pti {
     constexpr uint8_t SUCCESS          = 0x01;
     constexpr uint8_t FAILURE          = 0x02;
     constexpr uint8_t TERMINATE        = 0x03;
-    constexpr uint8_t DATA             = 0x04;
-    constexpr uint8_t END_OF_DATA      = 0x05;
+    constexpr uint8_t DATA             = 0x04; // BYTE request, then a piece; nothing behind it is the end
+    constexpr uint8_t ABORT_DATA       = 0x05; // BYTE request: stop sending, or forget what was sent
     constexpr uint8_t SHUTDOWN         = 0x06; // The host is about to end the session
     constexpr uint8_t TERMINATE_ABORT  = 0x07;
     constexpr uint8_t CAP_VERSION      = 0x08; // BYTE cap; answered with 0x08 and BYTE version
+    constexpr uint8_t INVOKE           = 0x09; // The host goes on in another protocol, see cis_start.h
     constexpr uint8_t INVOKE_RESPONSE  = 0x0A;
-    constexpr uint8_t RESUME_PROTOCOL  = 0x0B;
+    constexpr uint8_t RESUME_PROTOCOL  = 0x0B; // Back to the protocol in the first byte; answered with SUCCESS
     constexpr uint8_t GET_QUOTES       = 0x0D;
-    constexpr uint8_t RESYNC           = 0x0F;
+    constexpr uint8_t RESYNC           = 0x0F; // Drop what is under way; everything before its SUCCESS is old
     constexpr uint8_t TEST             = 0x11;
     constexpr uint8_t GET_WEATHER      = 0x12;
     constexpr uint8_t GET_TICKERS      = 0x18;
@@ -91,6 +92,7 @@ namespace pti {
 
     // DAP (CAP 0x01)
     constexpr uint8_t DAP_GET_CONFIG       = 0x20;
+    constexpr uint8_t DAP_CONFIG_REPLY     = 0x21;
     constexpr uint8_t DAP_GET_PAGE         = 0x24;
     constexpr uint8_t DAP_GET_PAGE_REL     = 0x25;
     constexpr uint8_t DAP_GET_PAGE_COND    = 0x26;
@@ -110,10 +112,14 @@ namespace pti {
     constexpr uint8_t EMP_READ_CONTENTS      = 0x27;
     constexpr uint8_t EMP_SEND_HEADER        = 0x28;
     constexpr uint8_t EMP_SEND_CONTENTS      = 0x29;
+    constexpr uint8_t EMP_CONFIG_REPLY       = 0x2A;
     constexpr uint8_t EMP_DISPOSITION        = 0x2B;
     constexpr uint8_t EMP_DISPOSITION_REPLY  = 0x2C;
     constexpr uint8_t EMP_SEND_REPLY         = 0x2D;
     constexpr uint8_t EMP_READ_RECIPIENTS    = 0x2E;
+    constexpr uint8_t EMP_RECIPIENTS_REPLY   = 0x2F;
+    constexpr uint8_t EMP_SEND_RECIPIENTS    = 0x30;
+    constexpr uint8_t EMP_RECEIVE_CONTENTS   = 0x31;
 
     // FAP (CAP 0x03)
     constexpr uint8_t FAP_READ_CONFIG      = 0x20;

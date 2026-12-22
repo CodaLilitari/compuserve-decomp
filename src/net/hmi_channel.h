@@ -10,7 +10,8 @@ public:
     using Bytes = std::vector<uint8_t>;
     enum class Result { Message, Nothing, Closed };
 
-    HmiChannel(net::Stream& line, BPlusLink::Side side) : line_(line), link_(side), side_(side) {}
+    HmiChannel(net::Stream& line, BPlusLink::Side side, const BPlusSettings& own = {})
+        : line_(line), link_(side, own) {}
 
     // Agree on the packets. `first` holds what has arrived behind the line that started the protocol.
     bool open(const Bytes& first, int milliseconds);
@@ -29,7 +30,6 @@ private:
 
     net::Stream& line_;
     BPlusLink link_;
-    const BPlusLink::Side side_;
 };
 
 int64_t clock_ms();

@@ -1,4 +1,5 @@
 #include "cis_start.h"
+#include "cis_eras.h"
 #include <algorithm>
 
 namespace cis {
@@ -32,6 +33,28 @@ bool read_numbers(const std::string& text, char separator, std::vector<unsigned>
 HmiText ProtocolStart::text() const {
     if (strings & 1) return HmiText::ZeroEnded;
     return strings & 2 ? HmiText::SixbitLatin1 : HmiText::Sixbit;
+}
+
+Introduction Introduction::wincim_201() {
+    Introduction me;
+    me.identification = kEscIdWinCim201;
+    me.protocols = {{1, 3}, {2, 4}, {3, 1}, {6, 1}, {8, 0}, {10, 2}, {11, 0}};
+    me.strings = 2; // packed, with Latin-1
+    me.packets.window_send = me.packets.window_receive = 2;
+    me.packets.check = 1; // CRC-16 with the high byte first, and so without RS
+    me.packets.quoted[3] = 0;
+    me.host_name = "CISAGREE";
+    me.switches = std::string(kHmiLogonSwitch) + "/INT:60";
+    return me;
+}
+
+Introduction Introduction::toolbox() {
+    Introduction me;
+    me.identification = kEscIdCsi301Term;
+    me.protocols = {{1, 3}, {2, 4}, {3, 2}, {6, 1}};
+    me.host_name = "CIS";
+    me.switches = kHmiLogonSwitch;
+    return me;
 }
 
 std::string format_protocol_start(const ProtocolStart& s) {
@@ -144,5 +167,49 @@ std::string TerminalStart::finish(char letter) {
     reading_ = Reading::Answer;
     return format_protocol_start(protocol_);
 }
+
+// ---- The first messages ----
+std::vector<uint8_t> encode_hello(HmiText text) {
+    HmiPacketWriter w(1, pti::DAP_GET_CONFIG, text);
+    w.put_word(kHelloOptions);
+    return w.bytes();
+}
+
+std::vector<uint8_t> encode(const Welcome& m, HmiText text) {
+    HmiPacketWriter w(1, pti::DAP_CONFIG_REPLY, text);
+    w.put_word(m.flags);
+    w.put_timestamp4(m.when);
+    for (const auto* s : {&m.port, &m.service, &m.unused}) w.put_string(*s);
+    w.put_xcount(m.mail);
+    if (m.flags & Welcome::kExtra)
+        for (const auto* s : {&m.extra, &m.extra_second}) w.put_string(*s);
+    return w.bytes();
+}
+
+bool decode(const std::vector<uint8_t>& message, HmiText text, Welcome& out) {
+    HmiPacketReader r(message.data(), message.size(), text);
+    out = Welcome();
+    return r.valid() && r.cap_id() == 1 && r.pti() == pti::DAP_CONFIG_REPLY && r.get_word(out.flags) &&
+           r.get_timestamp4(out.when) && r.get_string(out.port) && r.get_string(out.service) &&
+           r.get_string(out.unused) && r.get_xcount(out.mail) &&
+           (!(out.flags & Welcome::kExtra) || (r.get_string(out.extra) && r.get_string(out.extra_second))) &&
+           r.remaining() == 0;
+}
+
+std::vector<uint8_t> encode_go(const std::string& page, HmiText text) {
+    HmiPacketWriter w(1, pti::DAP_GET_PAGE, text);
+    w.put_string(page);
+    return w.bytes();
+}
+
+std::vector<uint8_t> encode_invoke(uint8_t protocol) { return {1, pti::INVOKE, protocol}; }
+
+bool decode_invoke(const std::vector<uint8_t>& message, uint8_t& protocol) {
+    if (message.size() != 3 || message[0] != 1 || message[1] != pti::INVOKE) return false;
+    protocol = message[2];
+    return protocol > 1;
+}
+
+std::vector<uint8_t> encode_invoke_response(const Capability& c) { return {c.id, pti::INVOKE_RESPONSE, c.version}; }
 
 } // namespace cis

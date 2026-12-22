@@ -32,7 +32,7 @@ bool pictures = false; // Print "shot NAME" and wait for a line, so that a scrip
 
 // Numbers from src/client: menu commands, then controls
 constexpr int Inbox = 109, Outbox = 110, Write = 129, Settings = 130, Accounts = 105;
-constexpr int Connect = 424, Disconnect = 425, GetMail = 426, SendReceive = 427;
+constexpr int Connect = 424, Disconnect = 425, GetMail = 426, SendReceive = 427, SearchMail = 428;
 constexpr int List = 99, Address = 232, Subject = 215, Body = 98, SendNow = 225;
 constexpr const char* key = "Software\\CodaLilitari\\ClassicClients\\WinCIM-2.0.1";
 
@@ -187,9 +187,10 @@ cis::MailItem letter(const std::string& to, const std::string& subject, const st
     cis::MailItem m;
     m.subject = subject;
     m.recipients = {{{"", to}, {}, 0}};
-    m.parts = {{0, "", "", body}};
+    m.parts = {{cis::mail::kReformattable, "", "", cis::mail::write_text(cis::mail::kReformattable, body)}};
     return m;
 }
+std::string body(const cis::MailItem& m) { return cis::mail::read_text(m.parts.at(0).type, m.parts.at(0).bytes); }
 
 void check() {
     using Problems = std::vector<cis::mail::SendReply::Problem>;
@@ -207,7 +208,8 @@ void check() {
     cis::MailItem first = letter("70000,1001", "Lunch at noon?", "Hi Ann,\n\nthe caf\xE9 on High Street?\n\nBen");
     first.attributes.importance = 2;
     first.attributes.sensitivity = 1;
-    first.parts.push_back({1, "MAP.GIF", "How to get there", std::string(3000, '\x01')});
+    first.parts.push_back({cis::mail::kGif, "MAP.GIF", "How to get there", std::string(3000, '\x01')});
+    const std::string size = std::to_string(first.size());
     CHECK(ben.mail_send(first, problems));
     CHECK(ben.mail_send(letter("70000,1001", "Old news", "Please delete me."), problems));
     CHECK(ben.mail_send(letter("70000,1001", "A table", "a  b\nc  d"), problems));
@@ -260,7 +262,7 @@ void check() {
     NEED(queue);
     CHECK(desk.pane(1) == "Connected" && desk.pane(2) == "70000,1001");
     CHECK(desk.offers(Disconnect));
-    CHECK(rows(queue) == 3 && row(queue, 0, "Lunch at noon?\tBen Carr\t3038"));
+    CHECK(rows(queue) == 3 && row(queue, 0, "Lunch at noon?\tBen Carr\t" + size));
     CHECK(text(queue, 261) == "Lunch at noon?" && !click(queue, 203));
     shot("desktop-get-mail");
 
@@ -269,7 +271,8 @@ void check() {
     HWND read = desk.dialog("Read Mail - Lunch at noon?");
     NEED(read);
     CHECK(text(read, 210) == "70000,1002 (Ben Carr)" && text(read, 280) == "High" && text(read, 244) == "Personal");
-    CHECK(has(text(read, 87), "Hi Ann,\r\n\r\nthe caf\xE9 on High Street?\r\n\r\nBen") && has(text(read, 87), "[Attached: MAP.GIF, 3000 bytes"));
+    CHECK(has(text(read, 87), "Hi Ann,\r\n\r\nthe caf\xE9 on High Street?\r\n\r\nBen") && 
+          has(text(read, 87), "[File: MAP.GIF, 3000 bytes") && has(text(read, 87), "How to get there"));
     shot("desktop-read-live");
     CHECK(click(read, 228));
     HWND compose = desk.dialog("Create Mail");
@@ -280,9 +283,11 @@ void check() {
     CHECK(click(compose, SendNow) && await([&] { return !IsWindow(compose); }, 15000));
     std::vector<cis::mail::Summary> list;
     cis::MailItem got;
-    CHECK(ben.mail_list(list) && list.size() == 1 && ben.mail_read(list[0].number, got));
+    CHECK(ben.mail_list(list) && list.size() == 1 && ben.mail_read(list[0], got));
     CHECK(got.subject == "Re: Lunch at noon?" && got.sender.id == "70000,1001" && got.sender.name == "Ann Bell");
-    CHECK(!got.parts.empty() && got.parts[0].bytes == "Yes!\nSee you there.");
+    CHECK(got.parts.size() == 1 && got.parts[0].type == cis::mail::kReformattable && body(got) == "Yes!\nSee you there.");
+    CHECK(got.in_reply_to == server.store().read("70000,1001", 1)->id && !got.in_reply_to.empty());
+    CHECK(got.attributes.importance == 2 && got.attributes.sensitivity == 1); // As in the letter that it answers
     CHECK(click(read, IDOK) && await([&] { return !IsWindow(read); }));
 
     std::puts("delete one message at the host and copy the rest");
@@ -307,9 +312,18 @@ void check() {
         PostMessageA(desk.frame, WM_CANCELMODE, 0, 0);
         PostMessageA(desk.frame, WM_KEYDOWN, VK_ESCAPE, 0);
         PostMessageA(desk.frame, WM_KEYDOWN, VK_ESCAPE, 0);
-        desk.menu(Accounts);
-        shot("connection-info");
     }
+
+    std::puts("the connection window");
+    desk.menu(Accounts);
+    HWND state = nullptr;
+    CHECK(await([&] { return (state = desk.find("#32770", "Connection")) && GetDlgItem(state, 110); }));
+    NEED(state);
+    CHECK(has(text(state, 103), "Last Access: ") && has(text(state, 103), "-") && text(state, 105) == "Current Connection");
+    CHECK(text(state, 108) == "Ann Bell" && text(state, 109) == "00:01" && text(state, 111).size() == 18 && text(state, 112) == "<None>");
+    shot("desktop-connection");
+    CHECK(click(state, 110) && await([&] { return text(state, 109) == "00:00" && text(state, 111).empty(); }));
+    CHECK(click(state, IDOK) && await([&] { return !IsWindow(state); }));
 
     std::puts("the Out-Basket, with a recipient nobody knows");
     desk.menu(Write);
@@ -330,15 +344,65 @@ void check() {
     CHECK(click(people, 205) && await([&] { return rows(people) == 2; }));
     CHECK(row(people, 1, "CC: 70000,7777"));
     CHECK(click(people, 208) && await([&] { return !IsWindow(people); }));
+    CHECK(click(compose, 216));
+    HWND options = desk.dialog("Message Options");
+    NEED(options);
+    enter(options, 231, "12/31/2030");
+    SendMessageA(options, WM_COMMAND, MAKEWPARAM(231, EN_CHANGE), reinterpret_cast<LPARAM>(GetDlgItem(options, 231)));
+    shot("desktop-options");
+    CHECK(click(options, IDOK) && await([&] { return !IsWindow(options); }));
     CHECK(click(compose, IDOK) && await([&] { return !IsWindow(compose); }));
     desk.menu(Outbox);
     basket = desk.dialog("Out-Basket");
     NEED(basket);
     CHECK(rows(basket) == 1 && row(basket, 0, "70000,1002 (Ben Carr)\tFor both of you"));
-    CHECK(click(basket, 208) && desk.notice("CC: 70000,7777"));
-    CHECK(await([&] { return rows(basket) == 0; }) && !click(basket, 208) && click(basket, IDCANCEL));
-    CHECK(ben.mail_list(list) && list.size() == 2 && ben.mail_read(list[1].number, got));
-    CHECK(got.parts[0].type == 4 && got.parts[0].bytes == "x   y\n  z" && got.recipients.size() == 1);
+    // One bad recipient holds up the message, and the letter stays to be corrected.
+    CHECK(click(basket, 208) && desk.notice("nothing was sent:\r\n\r\nCC: 70000,7777"));
+    CHECK(ben.mail_list(list) && list.size() == 1 && rows(basket) == 1 && desk.pane(1) == "Connected");
+    CHECK(click(basket, IDOK));
+    compose = desk.dialog("Create Mail");
+    NEED(compose);
+    CHECK(click(compose, Address));
+    people = desk.dialog("Recipient List");
+    NEED(people);
+    choose(people, 1);
+    CHECK(click(people, 202) && await([&] { return rows(people) == 1; }));
+    CHECK(click(people, 208) && await([&] { return !IsWindow(people); }));
+    CHECK(click(compose, IDOK) && await([&] { return !IsWindow(compose); }));
+    CHECK(click(basket, 208) && await([&] { return rows(basket) == 0; }));
+    CHECK(!click(basket, 208) && click(basket, IDCANCEL));
+    CHECK(ben.mail_list(list) && list.size() == 2 && ben.mail_read(list[1], got));
+    CHECK(got.parts[0].type == cis::mail::kAsShown && body(got) == "x   y\n  z" && got.recipients.size() == 1);
+    CHECK(got.has_expiry && got.expiry.date.year == 2030 && got.expiry.date.month == 12 && got.expiry.date.day == 31);
+
+    std::puts("search, and cancel a long transfer");
+    cis::MailItem big = letter("70000,1001", "All my pictures", "x");
+    big.sender = {"70000,1002", "Ben Carr"};
+    big.sent = cis::host_time();
+    big.parts.push_back({cis::mail::kBinary, "ALL.ZIP", "", std::string(4000000, '\x05')});
+    CHECK(server.store().deliver("70000,1001", big) == cis::Store::Delivery::Done);
+    desk.menu(SearchMail);
+    HWND search = desk.dialog("Search New Mail");
+    NEED(search);
+    enter(search, 98, "carr");
+    enter(search, 215, "pictures");
+    shot("desktop-search");
+    CHECK(click(search, IDOK));
+    queue = desk.dialog("Get New Mail");
+    NEED(queue);
+    CHECK(rows(queue) == 1 && text(queue, 261) == "All my pictures" && click(queue, IDOK));
+    HWND transfer = desk.dialog("CompuServe Mail");
+    NEED(transfer);
+    CHECK(click(transfer, IDCANCEL) && await([&] { return !IsWindow(transfer); }, 15000));
+    CHECK(desk.pane(1) == "Connected" && !desk.find("#32770", "Read Mail") && IsWindowEnabled(queue));
+    // The same connection goes on: delete the message at the host.
+    CHECK(click(queue, 202) && await([&] { return IsWindowEnabled(GetDlgItem(queue, 203)) != FALSE; }));
+    CHECK(click(queue, IDCANCEL) && desk.notice("Delete 1 message from your mailbox", IDYES));
+    CHECK(await([&] { return !IsWindow(queue); }) && server.store().list("70000,1001").size() == 2);
+    desk.menu(SearchMail);
+    search = desk.dialog("Search New Mail");
+    NEED(search);
+    CHECK(text(search, 98) == "carr" && click(search, IDOK) && desk.notice("No message in your mailbox fits."));
 
     std::puts("send and receive everything, then disconnect");
     CHECK(ben.mail_send(letter("70000,1001", "One more", "x"), problems));
@@ -371,6 +435,11 @@ void check() {
     CHECK(!desk.find("#32770", "Alert")); // Not on top of another window
     CHECK(rows(basket) == 3 && click(basket, IDCANCEL));
     CHECK(desk.notice("The service is closing down."));
+    desk.menu(Accounts);
+    CHECK(await([&] { return (state = desk.find("#32770", "Connection")) && GetDlgItem(state, 110); }));
+    NEED(state);
+    CHECK(text(state, 103) == "Last Access: <Not Connected>" && text(state, 105) == "Last Connection");
+    CHECK(text(state, 113) == "The service is closing down." && text(state, 109) != "00:00" && click(state, IDCANCEL));
     desk.menu(GetMail);
     CHECK(desk.notice("No connection to 127.0.0.1"));
 

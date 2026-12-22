@@ -52,11 +52,11 @@ void show_quotes(cis::CisClient& client) {
 
 void show_mail(cis::CisClient& client) {
     std::vector<cis::mail::Summary> list;
-    if (!client.mail_list(list)) return;
+    if (!client.mail_list(list, {}, cis::mail::Summary::kSent)) return;
     if (list.empty()) std::printf("  No mail.\n");
     for (const auto& m : list)
         std::printf("  %5u  %04u-%02u-%02u  %-30s %s\n", m.number, m.sent.date.year, m.sent.date.month, m.sent.date.day,
-                    plain(m.sender.name + " [" + m.sender.address + "]").c_str(), plain(m.subject).c_str());
+                    plain(m.sender).c_str(), plain(m.subject).c_str());
 }
 
 void read_mail(cis::CisClient& client, unsigned number) {
@@ -68,8 +68,8 @@ void read_mail(cis::CisClient& client, unsigned number) {
     std::printf("Sent: %04u-%02u-%02u %02u:%02u\nSubject: %s\n", m.sent.date.year, m.sent.date.month, m.sent.date.day,
                 m.sent.hour, m.sent.minute, plain(m.subject).c_str());
     for (const auto& part : m.parts) {
-        if (cis::mail::is_text(part.type)) std::printf("\n%s\n", plain(part.bytes, true).c_str());
-        else std::printf("\n(Attached: %s, %zu bytes)\n", plain(part.name).c_str(), part.bytes.size());
+        if (cis::mail::is_text(part.type)) std::printf("\n%s\n", plain(cis::mail::read_text(part.type, part.bytes), true).c_str());
+        else std::printf("\n(Attached: %s, %zu bytes)\n", plain(part.file_name).c_str(), part.bytes.size());
     }
 }
 
@@ -85,7 +85,7 @@ void send_mail(cis::CisClient& client, std::istringstream& rest) {
     std::printf("Write the message. A line with only a period ends it.\n");
     while (std::getline(std::cin, line) && line != ".") body += line + "\n";
     m.recipients = {{{"", to}, {}, 0}};
-    m.parts = {{0, "", "", body}};
+    m.parts = {{cis::mail::kAsShown, "", "", cis::mail::write_text(cis::mail::kAsShown, body)}};
     std::vector<cis::mail::SendReply::Problem> problems;
     if (client.mail_send(m, problems)) std::printf("  Sent.\n");
 }
@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
     if (password.empty()) password = cis::ask_password("Password: ");
 
     cis::CisClient client;
-    if (!client.connect_and_login(host, static_cast<uint16_t>(port), user, password, cis::kEscIdCsi301Term)) {
+    if (!client.connect_and_login(host, static_cast<uint16_t>(port), user, password)) {
         std::fprintf(stderr, "%s\n", client.last_error().c_str());
         return 1;
     }
@@ -163,7 +163,7 @@ int main(int argc, char** argv) {
         if (command == "mail") show_mail(client);
         else if (command == "read" && words >> number) read_mail(client, number);
         else if (command == "delete" && words >> number) {
-            if (number <= 0xFFFF && client.mail_remove(static_cast<uint16_t>(number))) std::printf("  Deleted.\n");
+            if (number <= 0xFFFF && client.mail_remove({static_cast<uint16_t>(number)})) std::printf("  Deleted.\n");
         }
         else if (command == "send") send_mail(client, words);
         else if (command == "go") {

@@ -17,17 +17,21 @@ struct Member {
 bool normalize_member_id(const std::string& text, std::string& out);
 
 struct MailPart {
-    uint8_t type = 0; // see mail::Content
-    std::string name;
+    uint8_t type = mail::kAsShown;
+    std::string file_name;
     std::string description;
-    std::string bytes; // Text lines end with a line feed.
+    std::string bytes; // Texts look as mail::write_text() makes them.
 };
 
 struct MailItem {
-    uint16_t number = 0; // counts up in each mailbox
+    uint16_t number = 0;     // counts up in each mailbox
+    std::string id;          // the host's name for it
+    std::string in_reply_to; // the id of another message
     Member sender;
     std::string subject;
     DosTimestamp sent;
+    bool has_release = false, has_expiry = false;
+    DosTimestamp release, expiry; // Before the one and from the other on, nobody gets to see it.
     mail::Attributes attributes;
     std::vector<mail::Recipient> recipients;
     std::vector<MailPart> parts;
@@ -35,6 +39,10 @@ struct MailItem {
     uint32_t size() const;
 };
 using MailPtr = std::shared_ptr<const MailItem>;
+
+// The clock of the host, in local time. A DOS time has no zone.
+DosTimestamp host_time();
+bool earlier(const DosTimestamp& a, const DosTimestamp& b);
 
 // Members and their mail, in memory or in a directory. Can be used from several threads.
 class Store {
@@ -56,9 +64,13 @@ public:
     std::vector<Member> members() const;
     // Takes equally long for unknown members.
     bool sign_on(const std::string& id, const std::string& password, Member& out) const;
+    // Notes that the member is here now. Returns when that was the case before, or now for the first time.
+    DosTimestamp visit(const std::string& id);
 
     enum class Delivery : uint8_t { Done = 0, Unknown = 1, Full = 2, Failed = 3 };
     Delivery deliver(const std::string& to, MailItem item);
+    // Would a message of that size get there now?
+    Delivery check(const std::string& to, size_t size) const;
     // Everything behind the number `after`, oldest first
     std::vector<MailPtr> list(const std::string& id, uint16_t after = 0) const;
     MailPtr read(const std::string& id, uint16_t number) const; // null when there is none
@@ -70,11 +82,15 @@ private:
         std::string salt, hash;
         unsigned rounds = 0;
         uint16_t last_number = 0;
+        bool known_visit = false;
+        DosTimestamp last_visit;
         std::vector<MailPtr> mail;
         size_t bytes = 0;
     };
     bool save_members(std::string& error) const;
     void load_mailbox(Entry& entry);
+    bool erase(Entry& entry, size_t index);
+    static bool has_room(const Entry& entry, size_t size);
     std::filesystem::path mailbox_path(const std::string& id) const;
 
     mutable std::mutex mutex_;

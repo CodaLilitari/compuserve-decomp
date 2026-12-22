@@ -23,9 +23,11 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -526,15 +528,7 @@ void run_live_loopback_session() {
         return;
     }
     g_app.port = g_app.server.bound_port();
-    const char* esc =
-#if CIS_TARGET_ERA == 1985
-        cis::kEscIdVidtexAppleII;
-#elif CIS_TARGET_ERA == 1995
-        cis::kEscIdWinCim201;
-#else
-        cis::kEscIdCsi301Term;
-#endif
-    if (!g_app.client.connect_and_login("127.0.0.1", g_app.port, "70000,1234", "demo", esc)) {
+    if (!g_app.client.connect_and_login("127.0.0.1", g_app.port, "70000,1234", "demo")) {
         g_app.status_bar = "Login failed on localhost B+/HMI gateway";
         return;
     }
@@ -553,9 +547,7 @@ void run_live_loopback_session() {
         g_app.client.fap_read_body(fm.id, fm.body);
     }
     g_app.client.emp_list_mail(g_app.mail_msgs);
-    for (auto& mm : g_app.mail_msgs) {
-        g_app.client.emp_read_mail(mm.id, mm.body);
-    }
+    for (auto& mm : g_app.mail_msgs) g_app.client.emp_read_mail(mm);
     g_app.client.hmi_get_quotes({"HRB", "CSRV", "DEC"}, g_app.quotes);
     g_app.client.hmi_get_weather("CMH", g_app.weather_text);
     g_app.client.nsp_list_stories(g_app.news_stories);
@@ -1098,7 +1090,7 @@ LRESULT CALLBACK SignOnWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         };
         kv("ESC-I Terminal ID:", cis::kEscIdWinCim201, RGB(0, 64, 132));
         char esum[48];
-        std::snprintf(esum, sizeof(esum), "%u (CCTC230 seg20:048C)", cis::esci_checksum(cis::kEscIdWinCim201));
+        std::snprintf(esum, sizeof(esum), "%u (WINCIM.EXE 70:0217)", cis::esci_checksum(cis::kEscIdWinCim201));
         kv("ESC-I Checksum:", esum, RGB(14, 96, 50));
         kv("CONENCRYPT Key:", "\"F}G!m{6~c[u>:o]w+\"  (17-byte cycle)", RGB(40, 44, 52));
         kv("Encrypted [0..15]:", g_app.enc_demo_hex.substr(0, 32), RGB(112, 34, 88));

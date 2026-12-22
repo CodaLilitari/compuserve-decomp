@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Multi-era CompuServe binary inspector: Apple II DOS 3.3 (.dsk), 16-bit Win16 NE, and 32-bit Win32 PE."""
+"""Multi-era CompuServe binary inspector: Apple II disks (ProDOS and DOS 3.3), 16-bit Win16 NE, and 32-bit Win32 PE."""
 import os
 import re
 import struct
 import sys
+
+import prodos
 
 try:
     import pefile
@@ -203,6 +205,13 @@ def main():
     for p in paths:
         ext = os.path.splitext(p)[1].lower()
         if ext == ".dsk":
+            with open(p, "rb") as f:
+                volume = prodos.read_volume(f.read())
+            if volume:
+                print(f"[Apple II ProDOS] {p} (volume {volume[0]}, {len(volume[1])} files)")
+                for name, kind, data in volume[1]:
+                    print(f"  ${kind:02X} {len(data):6d}  {name}")
+                continue
             info = inspect_apple2_dos33(p)
             if info:
                 print(f"[Apple II DOS 3.3] {p} (DOS {info['dos_ver']}, Vol {info['volume']}, {len(info['files'])} files)")

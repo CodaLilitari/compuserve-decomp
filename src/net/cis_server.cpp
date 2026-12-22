@@ -4,7 +4,7 @@
 #include "stream.h"
 #include <algorithm>
 #include <cctype>
-#include <ctime>
+#include <random>
 
 namespace cis {
 
@@ -15,8 +15,10 @@ using Bytes = std::vector<uint8_t>;
 constexpr int kSendTime = 30000;
 constexpr int kLoginTime = 60000;  // for each line that a person may have to type
 constexpr int kLoginTries = 3;
-constexpr size_t kMaxRecipients = 50;
+constexpr size_t kMaxRecipients = 200;
+constexpr size_t kMaxListed = 32; // recipients in a header; the terminal asks for more with 0x2E
 constexpr size_t kMaxParts = 20;
+constexpr uint16_t kMaxPiece = 8000; // of a content
 constexpr size_t kMaxForumMessages = 500;
 constexpr size_t kMaxChatLines = 200;
 
@@ -32,19 +34,9 @@ std::string to_upper(std::string s) {
 
 std::string shortened(const std::string& s, size_t most) { return s.size() > most ? s.substr(0, most) : s; }
 
-// Local time of the host. A DOS time has no zone and ends in 2107.
-DosTimestamp now() {
-    const std::time_t t = std::time(nullptr);
-    std::tm parts{};
-#ifdef _WIN32
-    localtime_s(&parts, &t);
-#else
-    localtime_r(&t, &parts);
-#endif
-    return {{static_cast<uint16_t>(parts.tm_year + 1900), static_cast<uint8_t>(parts.tm_mon + 1),
-             static_cast<uint8_t>(parts.tm_mday)},
-            static_cast<uint8_t>(parts.tm_hour), static_cast<uint8_t>(parts.tm_min),
-            static_cast<uint8_t>(std::min(parts.tm_sec, 59))};
+// Whether the text holds what was searched for, in capitals or not
+bool contains(const std::string& text, const std::string& wanted) {
+    return to_upper(text).find(to_upper(wanted)) != std::string::npos;
 }
 
 // A small emblem as CompuServe RLE, 256 by 192
@@ -98,6 +90,13 @@ Bytes failure(uint8_t cap, uint8_t request, uint8_t reason, const std::string& w
     return w.bytes();
 }
 
+Bytes notice(uint8_t cap, const std::string& s, HmiText text) {
+    HmiPacketWriter w(cap, pti::NOTICE, text);
+    w.put_byte(0);
+    w.put_string(s);
+    return w.bytes();
+}
+
 // The part of a connection that is still lines of text
 class TextLine {
 public:
@@ -137,22 +136,42 @@ struct CisServer::Visit {
     Member member;
     std::string handle; // in the CB simulator
     HmiText text = HmiText::ZeroEnded;
+    DosTimestamp last_time; // the visit before this one
 
     // A message on its way in
     bool sending = false;
     MailItem item;
-    std::vector<uint32_t> sizes;     // of the parts, as announced
-    std::vector<bool> complete;
+    uint32_t size = 0;               // as announced
+    size_t recipients = 0;           // as announced; those behind the 16th come one by one
+    std::vector<bool> complete;      // the contents
     int part = -1;                   // the one that is arriving
     mail::Confirmation confirmation; // what became of the last one
+
+    // A content on its way out, after 0x31
+    MailPtr reading;
+    size_t read_part = 0, read_at = 0, read_length = 0;
 
     Visit() { finish(Store::Delivery::Failed, "No message was sent."); }
     void finish(Store::Delivery result, const std::string& why) {
         sending = false;
+        item = MailItem();
         confirmation = mail::Confirmation();
-        confirmation.result = static_cast<uint8_t>(result);
-        confirmation.when = now();
+        confirmation.stamp.first = static_cast<uint8_t>(result);
+        confirmation.stamp.when = host_time();
         confirmation.text = why;
+    }
+    // The same when all recipients were accepted. WinCIM never asks how it went, so it is told.
+    Bytes lost(Store::Delivery result, const std::string& why) {
+        finish(result, why);
+        return notice(mail::kProtocol, why, text);
+    }
+    Bytes next_piece() {
+        const MailPart& p = reading->parts[read_part];
+        const std::string piece = p.bytes.substr(read_at, read_length);
+        read_at += piece.size();
+        if (!piece.empty()) return mail::encode_data(pti::EMP_RECEIVE_CONTENTS, p.type, piece, text);
+        reading.reset();
+        return mail::encode_end(pti::EMP_RECEIVE_CONTENTS);
     }
 };
 
@@ -224,8 +243,10 @@ void CisServer::add_samples() {
     letter.subject = "Welcome to CompuServe Mail (EasyPlex)";
     letter.sent = {{1995, 3, 15}, 21, 30, 0};
     letter.recipients = {{{"Sample Member", "70000,1234"}, {}, 0}};
-    letter.parts = {{0, "", "", "Your clean-room CompuServe mailbox is active via EMP (CAP 0x02).\n"
-                                "Try GO FORUMS or CB Simulator!"}};
+    letter.id = "WELCOME";
+    letter.parts = {{mail::kReformattable, "", "",
+                     mail::write_text(mail::kReformattable, "Your clean-room CompuServe mailbox is active via EMP (CAP 0x02).\n"
+                                                            "Try GO FORUMS or CB Simulator!")}};
     store_.deliver("70000,1234", letter);
 }
 
@@ -313,9 +334,11 @@ void CisServer::serve(net::Stream& stream) {
         if (!line.write("\r\nPassword: ") || !line.read(password, kLoginTime)) return;
         // Terminals add switches such as ";HMI*PC3" to the number.
         if (store_.sign_on(id.substr(0, id.find(';')), password, visit.member)) break;
-        if (!line.write("\r\nThe member number or the password is wrong.\r\n")) return;
+        // WinCIM's logon script looks for "? LOG" and "INE".
+        if (!line.write("\r\n? LOGINE The member number or the password is wrong.\r\n")) return;
     }
     visit.handle = visit.member.name.empty() ? visit.member.id : visit.member.name;
+    visit.last_time = store_.visit(visit.member.id);
 
     // Who is there, and which protocols does it have? (cis_start.h)
     std::string identification;
@@ -347,8 +370,13 @@ void CisServer::serve(net::Stream& stream) {
     int64_t idle_until = clock_ms() + idle_ms_;
     std::string good_bye = "The service is closing down.";
     while (running_) {
+        // While the pieces of a letter go out, the terminal can still change its mind.
+        if (visit.reading) {
+            if (!channel.send(visit.next_piece(), kSendTime)) return;
+            idle_until = clock_ms() + idle_ms_;
+        }
         Bytes message;
-        const auto result = channel.receive(message, 200);
+        const auto result = channel.receive(message, visit.reading ? 0 : 200);
         if (result == HmiChannel::Result::Closed) return;
         if (result == HmiChannel::Result::Nothing) {
             if (clock_ms() < idle_until) continue;
@@ -361,41 +389,117 @@ void CisServer::serve(net::Stream& stream) {
         const Bytes reply = answer(visit, message);
         if (!reply.empty() && !channel.send(reply, kSendTime)) return;
     }
-    HmiPacketWriter notice(first, pti::NOTICE, visit.text);
-    notice.put_byte(0);
-    notice.put_string(good_bye);
-    HmiPacketWriter shutdown(first, pti::SHUTDOWN, visit.text);
-    shutdown.put_byte(0); // Bit 7 would let the terminal object.
-    if (channel.send(notice.bytes(), 1000) && channel.send(shutdown.bytes(), 1000)) channel.settle(1500);
+    const Bytes shutdown{first, pti::SHUTDOWN, 0}; // Bit 7 would let the terminal object.
+    if (channel.send(notice(first, good_bye, visit.text), 1000) && channel.send(shutdown, 1000)) channel.settle(1500);
 }
 
 Bytes CisServer::answer(Visit& visit, const Bytes& request) {
     const uint8_t cap = request[0], p = request[1];
-    if (p == pti::SUCCESS || p == pti::FAILURE || p == pti::CAP_VERSION) return {}; // Answers to the host
-    if (p == pti::TEST) return success(cap, p, visit.text).bytes();
-    return cap == mail::kProtocol ? answer_mail(visit, request) : answer_samples(visit, request);
+    const HmiText text = visit.text;
+    HmiPacketReader r(request.data(), request.size(), text);
+    switch (p) {
+    case pti::SUCCESS: // Answers to the host
+    case pti::FAILURE:
+    case pti::CAP_VERSION:
+    case pti::INVOKE_RESPONSE:
+        return {};
+    case pti::RESYNC: // Whatever was under way is given up.
+        visit.reading.reset();
+        if (visit.sending) visit.finish(Store::Delivery::Failed, "The message was cancelled.");
+        return success(cap, p, text).bytes();
+    case pti::RESUME_PROTOCOL:
+    case pti::TEST:
+        return success(cap, p, text).bytes();
+    }
+    if (cap == mail::kProtocol) return answer_mail(visit, request);
+    if (cap == static_cast<uint8_t>(CapId::DAP) && p == pti::DAP_GET_CONFIG) {
+        Welcome welcome;
+        welcome.mail = static_cast<uint16_t>(store_.list(visit.member.id).size());
+        welcome.flags = welcome.mail ? Welcome::kMail : 0;
+        welcome.when = visit.last_time;
+        welcome.service = "CIS";
+        return encode(welcome, text);
+    }
+    std::string page;
+    if (cap == static_cast<uint8_t>(CapId::DAP) && p == pti::DAP_GET_PAGE && r.get_string(page) &&
+        to_upper(page.substr(page.find(':') + 1)) == kMailService)
+        return encode_invoke(mail::kProtocol);
+    return answer_samples(visit, request);
 }
 
 // ---- Mail (protocol 2), in the layouts of cis_mail.h ----
+namespace {
+
+bool matches(const MailItem& m, const mail::SearchTerm& t) {
+    using mail::SearchTerm;
+    switch (t.type) {
+    case SearchTerm::kSubject: return contains(m.subject, t.value);
+    case SearchTerm::kSender: return contains(m.sender.name, t.value) || contains(m.sender.id, t.value);
+    case SearchTerm::kImportance: return t.value == std::to_string(m.attributes.importance);
+    case SearchTerm::kSensitivity: return t.value == std::to_string(m.attributes.sensitivity);
+    case SearchTerm::kDates: {
+        DosTimestamp first, last;
+        if (!mail::read_dates(t.value, first.date, last.date)) return false;
+        last.hour = 23;
+        last.minute = last.second = 59;
+        return !earlier(m.sent, first) && !earlier(last, m.sent);
+    }
+    default: return true;
+    }
+}
+
+} // namespace
+
 Bytes CisServer::answer_mail(Visit& visit, const Bytes& request) {
     using namespace mail;
     const uint8_t p = request[1];
     const HmiText text = visit.text;
     const auto refuse = [&](uint8_t reason, const char* why) { return failure(kProtocol, p, reason, why, text); };
+    const auto unreadable = [&] { return refuse(kReasonBad, "The request cannot be read."); };
+    const auto gone = [&] { return refuse(kReasonUnknown, "This message no longer exists."); };
+
+    // When the last recipient is known: can everybody get it? If not, nothing is sent, because
+    // WinCIM then lets the user correct the list.
+    const auto accept = [&]() -> Bytes {
+        SendReply reply;
+        for (size_t i = 0; i < visit.item.recipients.size(); ++i) {
+            Party& to = visit.item.recipients[i].party;
+            Member found;
+            auto state = Store::Delivery::Unknown;
+            if (store_.find_member(to.address, found)) {
+                state = store_.check(found.id, visit.size);
+                to.address = found.id;
+                to.name = shortened(to.name.empty() ? found.name : to.name, 60);
+            }
+            if (state != Store::Delivery::Done) reply.problems.push_back({static_cast<uint16_t>(i + 1), static_cast<uint8_t>(state)});
+        }
+        if (!reply.problems.empty()) visit.finish(Store::Delivery::Unknown, "Some recipients cannot get this message.");
+        return encode(reply, text);
+    };
 
     switch (p) {
+    case pti::EMP_GET_CONFIG: {
+        ConfigRequest wanted;
+        if (!decode(request, text, wanted)) return unreadable();
+        Config config;
+        config.stamp.when = host_time();
+        config.count = static_cast<uint16_t>(store_.list(visit.member.id).size());
+        config.most_recipients = kMaxRecipients;
+        return encode(config, text);
+    }
     case pti::EMP_SEARCH_MSG: {
         SearchRequest wanted;
-        if (!decode(request, text, wanted)) return refuse(kReasonBad, "The request cannot be read.");
-        if (!wanted.terms.empty()) return refuse(kReasonUnsupported, "This server cannot search in mail.");
+        if (!decode(request, text, wanted)) return unreadable();
         SearchReply reply;
         reply.fields = wanted.fields & 0x1F;
         for (const auto& m : store_.list(visit.member.id, wanted.after)) {
-            if (reply.messages.size() == 255) break;
+            if (reply.messages.size() == wanted.most) break;
+            if (!std::all_of(wanted.terms.begin(), wanted.terms.end(), [&](const SearchTerm& t) { return matches(*m, t); })) continue;
             Summary s;
             s.number = m->number;
-            s.sender = {m->sender.name, m->sender.id};
             s.subject = m->subject;
+            s.sender = m->sender.name.empty() ? m->sender.id : m->sender.name;
+            s.id = m->id;
             s.sent = m->sent;
             s.size = m->size();
             s.attributes = m->attributes;
@@ -405,123 +509,136 @@ Bytes CisServer::answer_mail(Visit& visit, const Bytes& request) {
     }
     case pti::EMP_GET_MSG_HEADER: {
         HeaderRequest wanted;
-        if (!decode(request, text, wanted)) return refuse(kReasonBad, "The request cannot be read.");
+        if (!decode(request, text, wanted)) return unreadable();
         const MailPtr m = store_.read(visit.member.id, wanted.number);
-        if (!m) return refuse(kReasonUnknown, "This message no longer exists.");
+        if (!m) return gone();
         Header h;
         h.fields = wanted.fields & 0x3FF;
-        h.subject = m->subject;
-        h.sent = h.received = m->sent;
-        h.sender = m->sender.name;
-        h.reply_to = m->sender.id;
+        h.id = m->id;
+        h.sent = m->sent;
+        h.sender_address = m->sender.id;
         h.attributes = m->attributes;
+        h.in_reply_to = m->in_reply_to;
+        if (m->has_expiry) h.expires = m->expiry;
+        else h.expires = {{1980, 0, 0}, 0, 0, 0}; // all bits zero
         for (const auto& r : m->recipients) {
             if (r.type == 2) continue; // Blind copies are nobody's business.
-            (r.type == 0 ? h.to : h.copies).push_back(r.party);
+            auto& list = r.type == 0 ? h.to : h.copies;
+            ++(r.type == 0 ? h.to_total : h.copy_total);
+            if (list.size() < kMaxListed) list.push_back(r.party);
         }
-        h.to_total = static_cast<uint16_t>(h.to.size());
-        h.copy_total = static_cast<uint16_t>(h.copies.size());
-        for (const auto& part : m->parts)
-            h.contents.push_back({part.type, static_cast<uint32_t>(part.bytes.size()), part.name, part.description, 0, 0});
+        for (size_t i = 0; i < m->parts.size(); ++i) {
+            const MailPart& part = m->parts[i];
+            h.contents.push_back({static_cast<uint8_t>(i + 1), static_cast<uint32_t>(part.bytes.size()), part.description,
+                                  part.file_name, part.type, 0});
+        }
         return encode(h, text);
     }
-    case pti::EMP_READ_CONTENTS: {
-        ReadRequest wanted;
-        if (!decode(request, text, wanted)) return refuse(kReasonBad, "The request cannot be read.");
+    case pti::EMP_READ_RECIPIENTS: {
+        RecipientsRequest wanted;
+        if (!decode(request, text, wanted)) return unreadable();
         const MailPtr m = store_.read(visit.member.id, wanted.number);
-        if (!m || wanted.content >= m->parts.size() || wanted.offset > m->parts[wanted.content].bytes.size())
-            return refuse(kReasonUnknown, "This message no longer exists.");
-        const MailPart& part = m->parts[wanted.content];
-        return encode_data(p, part.type, part.bytes.substr(wanted.offset, wanted.length), text);
+        if (!m) return gone();
+        RecipientsReply reply;
+        size_t to = 0, copies = 0;
+        for (const auto& r : m->recipients) {
+            if (r.type == 2) continue;
+            const bool copy = r.type != 0;
+            const size_t place = ++(copy ? copies : to);
+            auto& list = copy ? reply.copies : reply.to;
+            if (place >= (copy ? wanted.first_copy : wanted.first_to) && list.size() < (copy ? wanted.most_copies : wanted.most_to))
+                list.push_back(r.party);
+        }
+        return encode(reply, text);
+    }
+    case pti::EMP_READ_CONTENTS:
+    case pti::EMP_RECEIVE_CONTENTS: {
+        ReadRequest wanted;
+        if (!decode(request, text, wanted)) return unreadable();
+        const MailPtr m = store_.read(visit.member.id, wanted.number);
+        const size_t at = wanted.position ? wanted.position - 1 : 0;
+        if (!m || !wanted.content || wanted.content > m->parts.size()) return gone();
+        const MailPart& part = m->parts[wanted.content - 1u];
+        if (at > part.bytes.size() || !wanted.length) return refuse(kReasonBad, "There is nothing at that place.");
+        if (!wanted.all) return encode_data(p, part.type, part.bytes.substr(at, std::min(wanted.length, kMaxPiece)), text);
+        visit.reading = m;
+        visit.read_part = wanted.content - 1u;
+        visit.read_at = at;
+        visit.read_length = std::min(wanted.length, kMaxPiece);
+        return {}; // serve() sends the pieces.
     }
     case pti::EMP_SEND_HEADER: {
         SendHeader header;
-        if (!decode(request, text, header)) return refuse(kReasonBad, "The request cannot be read.");
-        if (header.has_release || header.has_expiry)
-            return refuse(kReasonUnsupported, "This server cannot hold mail for a release or expiration date.");
-        if (header.recipients.empty() || header.recipients.size() > kMaxRecipients)
-            return refuse(kReasonBad, "A message needs 1 to 50 recipients.");
-        uint64_t total = 0;
-        for (const auto& c : header.contents) total += c.size;
-        if (header.contents.empty() || header.contents.size() > kMaxParts || total > Store::kMaxItemSize)
+        if (!decode(request, text, header)) return unreadable();
+        visit.finish(Store::Delivery::Failed, "The message arrived incomplete.");
+        if (header.recipients.empty() || header.total > kMaxRecipients)
+            return refuse(kReasonBad, "A message needs 1 to 200 recipients.");
+        uint64_t size = 0;
+        for (const auto& c : header.contents) size += c.size;
+        if (header.contents.empty() || header.contents.size() > kMaxParts || size > Store::kMaxItemSize)
             return refuse(kReasonBad, "The message is empty or larger than 4 MB.");
 
-        visit.item = MailItem();
         visit.item.sender = visit.member; // Not what the terminal says
         visit.item.subject = shortened(header.subject, 200);
+        visit.item.in_reply_to = header.in_reply_to;
+        visit.item.has_release = header.has_release;
+        visit.item.has_expiry = header.has_expiry;
+        visit.item.release = header.release;
+        visit.item.expiry = header.expiry;
         visit.item.attributes = header.recipients[0].attributes;
-        SendReply reply;
-        for (size_t i = 0; i < header.recipients.size(); ++i) {
-            Recipient r = header.recipients[i];
-            Member found;
-            if (!store_.find_member(r.party.address, found)) {
-                reply.problems.push_back({static_cast<uint16_t>(i), static_cast<uint8_t>(Store::Delivery::Unknown)});
-                continue;
-            }
-            r.party.address = found.id;
-            r.party.name = shortened(r.party.name.empty() ? found.name : r.party.name, 60);
-            visit.item.recipients.push_back(std::move(r));
-        }
-        visit.sizes.clear();
-        for (const auto& c : header.contents) {
-            visit.item.parts.push_back({c.type, "", "", ""});
-            visit.sizes.push_back(c.size);
-        }
-        visit.complete.assign(visit.sizes.size(), false);
+        visit.item.recipients = header.recipients;
+        for (const auto& c : header.contents) visit.item.parts.push_back({c.type, "", "", ""});
+        visit.size = static_cast<uint32_t>(size);
+        visit.recipients = header.total;
+        visit.complete.assign(header.contents.size(), false);
         visit.part = -1;
-        visit.sending = !visit.item.recipients.empty();
-        if (!visit.sending) visit.finish(Store::Delivery::Unknown, "None of the recipients is a member.");
-        std::lock_guard<std::mutex> lk(state_mu_);
-        reply.id = next_mail_id_++;
-        return encode(reply, text);
+        visit.sending = true;
+        return visit.item.recipients.size() < visit.recipients ? Bytes() : accept();
+    }
+    case pti::EMP_SEND_RECIPIENTS: {
+        auto& list = visit.item.recipients;
+        if (!visit.sending || list.size() >= visit.recipients) return refuse(kReasonBad, "No recipients are missing.");
+        const size_t before = list.size();
+        if (!decode_recipients(request, text, list) || list.size() == before) return unreadable();
+        if (list.size() > visit.recipients) return refuse(kReasonBad, "These are more recipients than announced.");
+        return list.size() < visit.recipients ? Bytes() : accept();
     }
     case pti::EMP_SEND_CONTENTS: {
         ContentStart content;
-        if (!decode(request, text, content)) return refuse(kReasonBad, "The request cannot be read.");
-        if (!visit.sending || visit.part >= 0 || content.content >= visit.sizes.size() || visit.complete[content.content])
+        if (!decode(request, text, content)) return unreadable();
+        const size_t index = content.number - 1u; // Zero becomes a huge number.
+        if (!visit.sending || visit.item.recipients.size() < visit.recipients || visit.part >= 0 ||
+            index >= visit.complete.size() || visit.complete[index])
             return refuse(kReasonBad, "No message is being sent.");
-        visit.part = content.content;
-        visit.item.parts[content.content].name = shortened(content.name, 100);
-        visit.item.parts[content.content].description = shortened(content.description, 200);
+        visit.part = static_cast<int>(index);
+        visit.item.parts[index].file_name = shortened(content.file_name, 100);
+        visit.item.parts[index].description = shortened(content.description, 200);
         return success(kProtocol, p, text).bytes();
     }
-    case pti::DATA: // These two have no answer. GETCONFIRMATION tells how it went.
-    case pti::END_OF_DATA: {
+    case pti::ABORT_DATA:
+        if (request.size() > 2 && request[2] == pti::EMP_RECEIVE_CONTENTS) visit.reading.reset();
+        else if (visit.sending) visit.finish(Store::Delivery::Failed, "The message was cancelled.");
+        return {};
+    case pti::DATA: { // Has no answer, not even the end, unless something goes wrong.
         if (!visit.sending || visit.part < 0) return {};
         const auto part = static_cast<size_t>(visit.part);
         MailPart& target = visit.item.parts[part];
-        if (p == pti::DATA) {
-            std::string piece;
-            if (!decode_data(request, pti::EMP_SEND_CONTENTS, target.type, text, piece) ||
-                target.bytes.size() + piece.size() > visit.sizes[part])
-                visit.finish(Store::Delivery::Failed, "The message arrived damaged.");
-            else target.bytes += piece;
+        std::string piece;
+        switch (decode_data(request, pti::EMP_SEND_CONTENTS, target.type, text, piece)) {
+        case Data::Unreadable:
+            return visit.lost(Store::Delivery::Failed, "Your message could not be read and was not delivered.");
+        case Data::Piece:
+            if (visit.item.size() + piece.size() > Store::kMaxItemSize)
+                return visit.lost(Store::Delivery::Full, "Your message is larger than 4 MB and was not delivered.");
+            target.bytes += piece;
             return {};
-        }
-        if (target.bytes.size() != visit.sizes[part]) {
-            visit.finish(Store::Delivery::Failed, "The message arrived incomplete.");
-            return {};
+        case Data::End:
+            break;
         }
         visit.complete[part] = true;
         visit.part = -1;
         if (std::find(visit.complete.begin(), visit.complete.end(), false) != visit.complete.end()) return {};
-
-        // Everything is here. Each mailbox gets the message once.
-        visit.item.sent = now();
-        std::vector<std::string> done;
-        std::string full;
-        auto worst = Store::Delivery::Done;
-        for (const auto& r : visit.item.recipients) {
-            if (std::find(done.begin(), done.end(), r.party.address) != done.end()) continue;
-            done.push_back(r.party.address);
-            const auto result = store_.deliver(r.party.address, visit.item);
-            if (result == Store::Delivery::Done) continue;
-            worst = std::max(worst, result);
-            full += (full.empty() ? "" : ", ") + r.party.address;
-        }
-        visit.finish(worst, full.empty() ? "" : "These mailboxes could not take the message: " + full);
-        visit.item = MailItem();
-        return {};
+        return deliver(visit);
     }
     case pti::EMP_GET_CONFIRMATION: {
         if (visit.sending) visit.finish(Store::Delivery::Failed, "The message arrived incomplete.");
@@ -530,18 +647,47 @@ Bytes CisServer::answer_mail(Visit& visit, const Bytes& request) {
         return reply;
     }
     case pti::EMP_DISPOSITION: {
-        std::vector<Disposition> wanted;
-        if (!decode(request, text, wanted)) return refuse(kReasonBad, "The request cannot be read.");
-        std::vector<DispositionResult> results;
+        Dispositions wanted;
+        if (!decode(request, text, wanted)) return unreadable();
+        DispositionFailures failures;
         for (const auto& d : wanted) {
-            const bool possible = d.action == kDelete;
-            results.push_back({d.number, possible ? (store_.remove(visit.member.id, d.number) ? uint8_t{0} : kReasonUnknown)
-                                                  : kReasonUnsupported});
+            // This server keeps every message until somebody deletes it, so there is nothing to
+            // do for kKeepUntil.
+            const bool known = d.action == Disposition::kDelete || d.action == Disposition::kKeepUntil;
+            const bool done = d.action == Disposition::kDelete ? store_.remove(visit.member.id, d.number)
+                                                               : store_.read(visit.member.id, d.number) != nullptr;
+            if (!known || !done) failures.push_back({d.number, known ? kReasonUnknown : kReasonUnsupported});
         }
-        return encode(results, text);
+        return encode(failures, text);
     }
     }
     return refuse(kReasonUnsupported, "This server does not know that request.");
+}
+
+// Everything is here. Each mailbox gets the message once.
+Bytes CisServer::deliver(Visit& visit) {
+    static const uint32_t run = std::random_device()(); // so that ids differ after a restart
+    visit.item.sent = host_time();
+    char id[80];
+    std::snprintf(id, sizeof(id), "%02u%02u%02u%02u%02u%02u.%s.%08X-%u", visit.item.sent.date.year % 100u,
+                  unsigned{visit.item.sent.date.month}, unsigned{visit.item.sent.date.day}, unsigned{visit.item.sent.hour},
+                  unsigned{visit.item.sent.minute}, unsigned{visit.item.sent.second}, visit.member.id.c_str(), run, ++next_mail_id_);
+    visit.item.id = id;
+    std::vector<std::string> done;
+    std::string missing;
+    auto worst = Store::Delivery::Done;
+    for (const auto& r : visit.item.recipients) {
+        if (std::find(done.begin(), done.end(), r.party.address) != done.end()) continue;
+        done.push_back(r.party.address);
+        const auto result = store_.deliver(r.party.address, visit.item);
+        if (result == Store::Delivery::Done) continue;
+        worst = std::max(worst, result);
+        missing += (missing.empty() ? "" : "; ") + r.party.address;
+    }
+    if (!missing.empty())
+        return visit.lost(worst, "Your message \"" + visit.item.subject + "\" could not be delivered to " + missing + ".");
+    visit.finish(worst, "");
+    return {};
 }
 
 // ---- Menus, forums, CB, news, quotes and weather: samples in this project's own layouts ----
@@ -628,7 +774,7 @@ Bytes CisServer::answer_samples(Visit& visit, const Bytes& request) {
         m.id = next_forum_id_++;
         m.author = visit.handle;
         m.user_id = visit.member.id;
-        m.timestamp = now();
+        m.timestamp = host_time();
         forum_msgs_.push_back(m);
         if (forum_msgs_.size() > kMaxForumMessages) forum_msgs_.erase(forum_msgs_.begin());
         w.put_long(m.id);
