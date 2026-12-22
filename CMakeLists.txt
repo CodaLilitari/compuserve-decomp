@@ -3,15 +3,26 @@ project(compuserve_decomp VERSION 3.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Debug, Release, RelWithDebInfo or MinSizeRel" FORCE)
+endif()
 
 set(CIS_CORE_SOURCES
     src/core/cis_crypto.cpp
     src/core/cis_sixbit.cpp
     src/core/cis_bplus.cpp
     src/core/cis_hmi.cpp
+    src/core/cis_link.cpp
+    src/core/cis_mail.cpp
+    src/core/cis_start.cpp
     src/core/cis_graphics.cpp
     src/core/cis_cabinet.cpp
-    src/net/cis_session.cpp
+    src/net/cis_client.cpp
+    src/net/cis_password.cpp
+    src/net/cis_server.cpp
+    src/net/cis_store.cpp
+    src/net/hmi_channel.cpp
+    src/net/stream.cpp
 )
 
 add_library(cis_core STATIC ${CIS_CORE_SOURCES})
@@ -123,6 +134,10 @@ else()
     add_executable(test_cis_core tests/test_cis_core.cpp)
     target_link_libraries(test_cis_core PRIVATE cis_core)
     add_test(NAME test_cis_core COMMAND test_cis_core)
+
+    add_executable(test_wire tests/test_wire.cpp)
+    target_link_libraries(test_wire PRIVATE cis_core)
+    add_test(NAME test_wire COMMAND test_wire)
 
     add_executable(test_cis_loopback tests/test_cis_loopback.cpp)
     target_link_libraries(test_cis_loopback PRIVATE cis_core)

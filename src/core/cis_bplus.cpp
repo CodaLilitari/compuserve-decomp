@@ -101,8 +101,10 @@ std::vector<uint8_t> bplus_make_enq_response(uint8_t seq, bool extended) {
     return out;
 }
 
-std::vector<uint8_t> bplus_make_ack(uint8_t seq) {
-    return { kBPlusDLE, static_cast<uint8_t>('0' + (seq % 10)) };
+std::vector<uint8_t> bplus_make_ack(uint8_t seq, ChecksumMode mode) {
+    std::vector<uint8_t> out{ kBPlusDLE, static_cast<uint8_t>('0' + (seq % 10)) };
+    if (mode == ChecksumMode::Crc16CcittRefl) out.push_back(kBPlusRS);
+    return out;
 }
 
 std::vector<uint8_t> bplus_encode_frame(const BPlusFrame& frame) {
@@ -135,8 +137,11 @@ std::vector<uint8_t> bplus_encode_frame(const BPlusFrame& frame) {
         emit_bplus_byte(wire, static_cast<uint8_t>(crc & 0xFF));
     } else {
         uint16_t crc = bplus_crc16_refl(check_input.data(), check_input.size(), 0xFFFF);
+        // seg15:01C6 sends the complement, low byte first, and a record separator behind it
+        crc = static_cast<uint16_t>(~crc);
         emit_bplus_byte(wire, static_cast<uint8_t>(crc & 0xFF));
         emit_bplus_byte(wire, static_cast<uint8_t>(crc >> 8));
+        wire.push_back(kBPlusRS);
     }
     return wire;
 }
@@ -204,7 +209,8 @@ bool bplus_decode_frame(const uint8_t* wire, size_t len, BPlusFrame& out, size_t
         uint8_t lo = 0, hi = 0;
         if (!read_wire_byte(wire, len, pos, lo) || !read_wire_byte(wire, len, pos, hi)) return false;
         uint16_t rx = static_cast<uint16_t>((static_cast<uint16_t>(hi) << 8) | lo);
-        if (rx != bplus_crc16_refl(check_input.data(), check_input.size(), 0xFFFF)) return false;
+        if (rx != static_cast<uint16_t>(~bplus_crc16_refl(check_input.data(), check_input.size(), 0xFFFF))) return false;
+        if (pos < len && wire[pos] == kBPlusRS) ++pos;
     }
 
     out.seq = static_cast<uint8_t>(seq_ch - '0');

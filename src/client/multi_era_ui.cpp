@@ -515,6 +515,7 @@ void run_live_loopback_session() {
         g_app.cabinet_folders = {"GENERAL", "INBOX", "FORUMS"};
     }
 
+    g_app.server.add_samples();
     if (!g_app.server.start("127.0.0.1", 0)) {
         g_app.status_bar = "Offline (failed to start localhost B+/HMI server)";
         return;

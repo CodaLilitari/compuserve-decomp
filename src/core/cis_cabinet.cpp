@@ -38,7 +38,8 @@ bool cabinet_parse(const uint8_t* data, size_t len, CabinetFile& out) {
         std::memcpy(dbuf, data + pos + 11, 11);
         f.name = nbuf;
         f.dir_name = dbuf;
-        if (!f.name.empty()) out.folders.push_back(std::move(f));
+        std::memcpy(f.reserved.data(), data + pos + 22, f.reserved.size());
+        out.folders.push_back(std::move(f)); // Deleted records stay, so the others keep their places.
         pos += kCabinetFolderRecordSize;
     }
     return true;
@@ -54,6 +55,7 @@ std::vector<uint8_t> cabinet_serialize(const CabinetFile& cab) {
         uint8_t rec[kCabinetFolderRecordSize] = {};
         std::memcpy(rec, f.name.data(), std::min<size_t>(10, f.name.size()));
         std::memcpy(rec + 11, f.dir_name.data(), std::min<size_t>(10, f.dir_name.size()));
+        std::memcpy(rec + 22, f.reserved.data(), f.reserved.size());
         out.insert(out.end(), rec, rec + kCabinetFolderRecordSize);
     }
     return out;

@@ -1,14 +1,22 @@
 #pragma once
-#include "cis_protocols.h"
 #include "cis_eras.h"
+#include "cis_protocols.h"
+#include "cis_store.h"
 #include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <deque>
+#include <list>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
 
 namespace cis {
+
+namespace net { class Listener; class Stream; }
+class HmiChannel;
 
 struct ForumMessage {
     uint32_t id = 0;
@@ -20,6 +28,7 @@ struct ForumMessage {
     DosTimestamp timestamp;
 };
 
+// A letter as the feature demonstration shows it; see MailItem for all of it.
 struct MailMessage {
     uint32_t id = 0;
     std::string from;
@@ -49,65 +58,105 @@ struct DapMenuPage {
 };
 
 // ============================================================================
-// Open-Source CompuServe Revival TCP Server (Gateway + ESC-I + B+ + Multi-CAP)
+// A host for the terminals of this project
 // ============================================================================
+// Sign-on, packets and mail follow the original's layouts. Menus, forums, CB, news, quotes and
+// weather hold a few samples, live in memory, and use layouts of this project's own.
 class CisServer {
 public:
     CisServer();
     ~CisServer();
 
+    // Members and mail. Set it up before start().
+    Store& store() { return store_; }
+    // Two members with a letter each and the password "demo", for trying things out
+    void add_samples();
+    // Whoever does nothing for that long is signed off.
+    void set_idle_time(std::chrono::milliseconds time) { idle_ms_ = time.count(); }
+
+    // An empty host or "*" listens on all addresses. Port zero lets the system choose one.
     bool start(const std::string& bind_host, uint16_t port);
+    // Says good-bye to everyone and waits until all connections are closed.
     void stop();
     uint16_t bound_port() const { return bound_port_; }
     bool running() const { return running_.load(); }
 
-    // Inspect server state (useful for tests & monitoring)
     size_t forum_message_count() const;
-    size_t mail_count() const;
+    size_t mail_count() const; // in all mailboxes
     size_t cb_line_count() const;
 
 private:
+    struct Visit; // one connection
+    struct Connection {
+        std::thread thread;
+        std::atomic<bool> done{false};
+    };
+    static constexpr size_t kMaxConnections = 64;
+
     void seed_default_content();
     void accept_loop();
-    void handle_client(intptr_t sock);
-    std::vector<uint8_t> dispatch_hmi(const std::vector<uint8_t>& req, std::string& active_user, std::string& cb_handle);
+    void serve(net::Stream& line);
+    std::vector<uint8_t> answer(Visit& visit, const std::vector<uint8_t>& request);
+    std::vector<uint8_t> answer_mail(Visit& visit, const std::vector<uint8_t>& request);
+    std::vector<uint8_t> answer_samples(Visit& visit, const std::vector<uint8_t>& request);
 
-    intptr_t listen_sock_ = -1;
+    std::unique_ptr<net::Listener> listener_;
     uint16_t bound_port_ = 0;
-    std::atomic<bool> running_{false};
+    std::atomic<int64_t> idle_ms_{30 * 60000};
+    std::atomic<bool> running_{false}, stopping_{false};
     std::thread accept_thread_;
+    std::list<Connection> connections_; // only the accepting thread touches it while running
 
-    mutable std::mutex state_mu_;
+    Store store_;
+    mutable std::mutex state_mu_; // guards what follows
     std::vector<DapMenuPage> pages_;
     std::vector<ForumMessage> forum_msgs_;
-    std::vector<MailMessage> mail_msgs_;
     std::vector<CbChatLine> cb_lines_;
     std::vector<StockQuote> quotes_;
     std::vector<std::pair<std::string, std::string>> news_stories_;
+    uint32_t next_forum_id_ = 1001;
+    uint32_t next_mail_id_ = 1;
 };
 
 // ============================================================================
-// Portable CompuServe TCP Client (Gateway Logon + ESC-I + B+ + Multi-CAP HMI)
+// The terminal's side
 // ============================================================================
+// One thread uses it at a time; only cancel() may come from another one.
 class CisClient {
 public:
     CisClient();
     ~CisClient();
 
+    // Host name, member number, password, then packets. On failure last_error() says why.
     bool connect_and_login(const std::string& host, uint16_t port,
                            const std::string& user_id, const std::string& password,
                            const std::string& esc_id = kEscIdCsi301Term);
     void disconnect();
-    bool connected() const { return sock_ != -1; }
+    bool connected() const { return channel_ != nullptr; }
+    // Ends whatever is running, soon. The client cannot be used again afterwards.
+    void cancel() { cancelled_.store(true); }
+    const std::string& last_error() const { return error_; }
+    // Listen for that time while nothing else is going on. False when the connection has ended.
+    bool idle(int milliseconds);
+    // Announcements of the host since the last call
+    std::vector<std::string> take_notices();
 
-    // High-level HMI CAP transactions over B+ CRC-16-CCITT
+    // Mail (protocol 2)
+    bool mail_list(std::vector<mail::Summary>& out);
+    bool mail_read(uint16_t number, MailItem& out);
+    // `problems` lists the recipients that cannot get mail; the others get theirs.
+    bool mail_send(const MailItem& item, std::vector<mail::SendReply::Problem>& problems);
+    bool mail_remove(uint16_t number);
+
+    // The same with less detail, for the feature demonstration
+    bool emp_list_mail(std::vector<MailMessage>& out);
+    bool emp_read_mail(uint32_t mail_id, std::string& out_body);
+
+    // Samples of the other services, in this project's own layouts
     bool dap_get_page(const std::string& keyword, DapMenuPage& out);
     bool fap_list_messages(std::vector<ForumMessage>& out);
     bool fap_read_body(uint32_t msg_id, std::string& out_body);
     bool fap_post_message(const std::string& section, const std::string& subject, const std::string& body, uint32_t& out_id);
-    bool emp_list_mail(std::vector<MailMessage>& out);
-    bool emp_read_mail(uint32_t mail_id, std::string& out_body);
-    bool emp_send_mail(const std::string& to, const std::string& subject, const std::string& body, uint32_t& out_id);
     bool rtc_set_nickname(const std::string& handle);
     bool rtc_send_room(uint8_t channel, const std::string& text);
     bool rtc_listen(std::vector<CbChatLine>& out);
@@ -122,13 +171,24 @@ public:
     uint32_t packets_received() const { return rx_count_; }
 
 private:
-    bool exchange_hmi(const std::vector<uint8_t>& hmi_req, std::vector<uint8_t>& hmi_resp);
+    using Bytes = std::vector<uint8_t>;
+    bool fail(const std::string& reason);
+    bool sign_on(const std::string& user_id, const std::string& password);
+    bool send(const Bytes& message);
+    // Sends and waits for the message with that PTI; SUCCESS when it is left out.
+    bool request(const Bytes& message, Bytes& reply, uint8_t expected = pti::SUCCESS);
+    bool wait_for(uint8_t request_pti, uint8_t expected, Bytes& reply);
+    // Deals with what the host may send at any time. False when it is something else.
+    bool take_common(const Bytes& message);
 
-    intptr_t sock_ = -1;
-    uint8_t next_seq_ = 1;
-    ChecksumMode mode_ = ChecksumMode::Crc16CcittMsb;
+    std::unique_ptr<net::Stream> line_;
+    std::unique_ptr<HmiChannel> channel_;
+    std::atomic<bool> cancelled_{false};
+    HmiText text_ = HmiText::ZeroEnded;
     std::string banner_;
     std::string esc_id_;
+    std::string error_;
+    std::vector<std::string> notices_;
     uint32_t tx_count_ = 0;
     uint32_t rx_count_ = 0;
 };

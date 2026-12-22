@@ -1,47 +1,94 @@
-// Open-Source Standalone CompuServe B+ / HMI Revival Server (cis_server)
-#include "cis_session.h"
+// cis_server: a host for the terminals of this project
 #include "cis_eras.h"
+#include "cis_session.h"
+#include "../cli/ask.h"
+#include <algorithm>
+#include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <chrono>
 #include <thread>
 
 static std::atomic<bool> g_stop{false};
-static void on_sigint(int) { g_stop.store(true); }
+static void on_signal(int) { g_stop.store(true); }
+
+static int usage(FILE* out) {
+    std::fprintf(out,
+        "Usage: cis_server [--data DIRECTORY] [--host 127.0.0.1] [--port %u] [--idle MINUTES]\n"
+        "       cis_server --data DIRECTORY --members\n"
+        "       cis_server --data DIRECTORY --add-member 70000,1234 \"NAME\"   (asks for the password)\n"
+        "       cis_server --data DIRECTORY --remove-member 70000,1234\n"
+        "\n"
+        "Members and their mail live in DIRECTORY. Without it the server has two sample members,\n"
+        "70000,1234 and 70000,1001, both with the password \"demo\", and keeps nothing.\n"
+        "\n"
+        "The protocol is from 1995: passwords and mail travel unencrypted. Use --host with another\n"
+        "address only in a network that you trust.\n", unsigned{cis::kDefaultWinCimPort});
+    return out == stdout ? 0 : 2;
+}
 
 int main(int argc, char** argv) {
-    std::string bind_host = "127.0.0.1";
-    uint16_t port = cis::kDefaultWinCimPort;
-
+    std::string host = "127.0.0.1", data, add, name, remove;
+    long port = cis::kDefaultWinCimPort, idle = 30;
+    bool members = false;
     for (int i = 1; i < argc; ++i) {
-        if ((std::strcmp(argv[i], "--host") == 0 || std::strcmp(argv[i], "-b") == 0) && i + 1 < argc) {
-            bind_host = argv[++i];
-        } else if ((std::strcmp(argv[i], "--port") == 0 || std::strcmp(argv[i], "-p") == 0) && i + 1 < argc) {
-            port = static_cast<uint16_t>(std::atoi(argv[++i]));
-        } else if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) {
-            std::printf("Usage: cis_server [--host 127.0.0.1] [--port 4144]\n");
-            return 0;
-        }
+        const std::string option = argv[i];
+        const auto value = [&](std::string& out) { return i + 1 < argc && (out = argv[++i], true); };
+        const auto number = [&](long& out, long most) {
+            std::string text;
+            char* end = nullptr;
+            if (!value(text)) return false;
+            out = std::strtol(text.c_str(), &end, 10);
+            return !text.empty() && !*end && out >= 0 && out <= most;
+        };
+        if (option == "--help" || option == "-h") return usage(stdout);
+        const bool good = option == "--host" || option == "-b" ? value(host)
+                        : option == "--port" || option == "-p" ? number(port, 65535)
+                        : option == "--idle" ? number(idle, 1440)
+                        : option == "--data" ? value(data)
+                        : option == "--add-member" ? value(add) && value(name)
+                        : option == "--remove-member" ? value(remove)
+                        : option == "--members" ? (members = true) : false;
+        if (!good) return usage(stderr);
     }
 
-    std::signal(SIGINT, on_sigint);
-    std::signal(SIGTERM, on_sigint);
-
-    cis::CisServer srv;
-    if (!srv.start(bind_host, port)) {
-        std::fprintf(stderr, "Failed to bind CompuServe HMI/B+ server on %s:%u\n", bind_host.c_str(), port);
+    cis::CisServer server;
+    std::string error;
+    if (data.empty()) {
+        if (members || !add.empty() || !remove.empty()) return usage(stderr);
+        server.add_samples();
+    }
+    else if (!server.store().open(data, error)) {
+        std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }
+    for (const auto& file : server.store().unreadable()) std::fprintf(stderr, "Left alone, because it is damaged: %s\n", file.c_str());
 
-    std::printf("CompuServe Clean-Room HMI/B+ Server listening on %s:%u\n", bind_host.c_str(), srv.bound_port());
-    std::printf("Supported CAPs: Core(0x00), DAP(0x01), EMP(0x02), FAP(0x03)+RTC, NSP(0x06), B+ CRC-16-CCITT\n");
-    std::fflush(stdout);
-
-    while (!g_stop.load()) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (!add.empty() || !remove.empty() || members) {
+        bool good = true;
+        if (!add.empty()) good = server.store().set_member(add, name, cis::ask_password("Password for " + add + ": "), error);
+        else if (!remove.empty()) good = server.store().remove_member(remove, error);
+        if (!good) std::fprintf(stderr, "%s\n", error.c_str());
+        if (members)
+            for (const auto& m : server.store().members())
+                std::printf("%-12s %s (%zu messages)\n", m.id.c_str(), m.name.c_str(), server.store().list(m.id).size());
+        else if (good) std::printf("Done. A server that is running now must be restarted to notice.\n");
+        return good ? 0 : 1;
     }
-    srv.stop();
+
+    std::signal(SIGINT, on_signal);
+    std::signal(SIGTERM, on_signal);
+    server.set_idle_time(std::chrono::minutes(std::max(idle, 1L)));
+    if (!server.start(host, static_cast<uint16_t>(port))) {
+        std::fprintf(stderr, "Cannot listen on %s, port %ld.\n", host.c_str(), port);
+        return 1;
+    }
+    std::printf("Listening on %s, port %u. %zu members%s.\n", host.c_str(), server.bound_port(),
+                server.store().members().size(), data.empty() ? ", samples that are not kept" : "");
+    if (server.store().members().empty()) std::printf("Nobody can sign on yet. Use --add-member.\n");
+    std::fflush(stdout);
+    while (!g_stop) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    server.stop();
     return 0;
 }

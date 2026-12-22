@@ -1,133 +1,200 @@
-// Portable CompuServe HMI + B+ Interactive Terminal Client (cis_cli)
-#include "cis_session.h"
+// cis_cli: signs on to a host and uses its services from a command line
+#include "ask.h"
 #include "cis_eras.h"
+#include "cis_session.h"
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <iostream>
 #include <sstream>
 #include <string>
 
-int main(int argc, char** argv) {
-    std::string host = "127.0.0.1";
-    uint16_t port = cis::kDefaultWinCimPort;
-    std::string user_id = "70000,1234";
-    std::string password = "demo";
-    bool demo_mode = false;
+namespace {
 
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--host") == 0 && i + 1 < argc) host = argv[++i];
-        else if (std::strcmp(argv[i], "--port") == 0 && i + 1 < argc) port = static_cast<uint16_t>(std::atoi(argv[++i]));
-        else if (std::strcmp(argv[i], "--user") == 0 && i + 1 < argc) user_id = argv[++i];
-        else if (std::strcmp(argv[i], "--pass") == 0 && i + 1 < argc) password = argv[++i];
-        else if (std::strcmp(argv[i], "--demo") == 0) demo_mode = true;
+int usage(FILE* out) {
+    std::fprintf(out,
+        "Usage: cis_cli [--host 127.0.0.1] [--port %u] --user 70000,1234 [--pass PASSWORD]\n"
+        "       cis_cli --demo     (a short tour with a server of its own)\n"
+        "Without --pass the program asks for the password.\n", unsigned{cis::kDefaultWinCimPort});
+    return out == stdout ? 0 : 2;
+}
+
+// What others wrote must not be able to steer the terminal.
+std::string plain(const std::string& s, bool lines = false) {
+    std::string out;
+    for (char c : s) {
+        const auto b = static_cast<unsigned char>(c);
+        out += b >= 0x20 && b != 0x7F ? c : (lines && c == '\n') ? '\n' : ' ';
     }
+    return out;
+}
 
-    cis::CisServer local_srv;
-    if (demo_mode) {
-        if (!local_srv.start("127.0.0.1", 0)) {
-            std::fprintf(stderr, "Failed to start local loopback CompuServe server.\n");
+void show_page(const cis::DapMenuPage& page) {
+    std::printf("\n=== %s (%s) ===\n", plain(page.title).c_str(), plain(page.keyword).c_str());
+    for (size_t i = 0; i < page.items.size(); ++i)
+        std::printf("  %zu. %-34s [%s]\n", i + 1, plain(page.items[i].first).c_str(), plain(page.items[i].second).c_str());
+}
+
+void show_forum(cis::CisClient& client) {
+    std::vector<cis::ForumMessage> list;
+    if (client.fap_list_messages(list))
+        for (const auto& m : list)
+            std::printf("  #%u [%s] %s (%s): %s\n", m.id, plain(m.section).c_str(), plain(m.author).c_str(),
+                        plain(m.user_id).c_str(), plain(m.subject).c_str());
+}
+
+void show_quotes(cis::CisClient& client) {
+    std::vector<cis::StockQuote> list;
+    if (client.hmi_get_quotes({"HRB", "CSRV", "DEC"}, list))
+        for (const auto& q : list)
+            std::printf("  %-5s %-36s %7s (%s)\n", plain(q.ticker).c_str(), plain(q.company).c_str(), plain(q.price).c_str(),
+                        plain(q.change).c_str());
+}
+
+void show_mail(cis::CisClient& client) {
+    std::vector<cis::mail::Summary> list;
+    if (!client.mail_list(list)) return;
+    if (list.empty()) std::printf("  No mail.\n");
+    for (const auto& m : list)
+        std::printf("  %5u  %04u-%02u-%02u  %-30s %s\n", m.number, m.sent.date.year, m.sent.date.month, m.sent.date.day,
+                    plain(m.sender.name + " [" + m.sender.address + "]").c_str(), plain(m.subject).c_str());
+}
+
+void read_mail(cis::CisClient& client, unsigned number) {
+    cis::MailItem m;
+    if (number > 0xFFFF || !client.mail_read(static_cast<uint16_t>(number), m)) return;
+    std::printf("From: %s [%s]\n", plain(m.sender.name).c_str(), plain(m.sender.id).c_str());
+    for (const auto& r : m.recipients)
+        std::printf("%s: %s [%s]\n", r.type == 0 ? "To" : "Copy", plain(r.party.name).c_str(), plain(r.party.address).c_str());
+    std::printf("Sent: %04u-%02u-%02u %02u:%02u\nSubject: %s\n", m.sent.date.year, m.sent.date.month, m.sent.date.day,
+                m.sent.hour, m.sent.minute, plain(m.subject).c_str());
+    for (const auto& part : m.parts) {
+        if (cis::mail::is_text(part.type)) std::printf("\n%s\n", plain(part.bytes, true).c_str());
+        else std::printf("\n(Attached: %s, %zu bytes)\n", plain(part.name).c_str(), part.bytes.size());
+    }
+}
+
+void send_mail(cis::CisClient& client, std::istringstream& rest) {
+    cis::MailItem m;
+    std::string to, line, body;
+    rest >> to;
+    std::getline(rest >> std::ws, m.subject);
+    if (to.empty() || m.subject.empty()) {
+        std::printf("  send 70000,1001 SUBJECT\n");
+        return;
+    }
+    std::printf("Write the message. A line with only a period ends it.\n");
+    while (std::getline(std::cin, line) && line != ".") body += line + "\n";
+    m.recipients = {{{"", to}, {}, 0}};
+    m.parts = {{0, "", "", body}};
+    std::vector<cis::mail::SendReply::Problem> problems;
+    if (client.mail_send(m, problems)) std::printf("  Sent.\n");
+}
+
+int tour(cis::CisClient& client) {
+    std::printf("\nMail:\n");
+    show_mail(client);
+    std::printf("\nForum messages:\n");
+    show_forum(client);
+    std::printf("\nQuotes:\n");
+    show_quotes(client);
+    std::string weather;
+    if (client.hmi_get_weather("CMH", weather)) std::printf("\nWeather: %s\n", plain(weather).c_str());
+    client.disconnect();
+    return client.last_error().empty() ? 0 : 1;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    std::string host = "127.0.0.1", user, password;
+    long port = cis::kDefaultWinCimPort;
+    bool demo = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string option = argv[i];
+        if (option == "--help" || option == "-h") return usage(stdout);
+        if (option == "--demo") demo = true;
+        else if (i + 1 == argc) return usage(stderr);
+        else if (option == "--host") host = argv[++i];
+        else if (option == "--port") port = std::strtol(argv[++i], nullptr, 10);
+        else if (option == "--user") user = argv[++i];
+        else if (option == "--pass") password = argv[++i];
+        else return usage(stderr);
+    }
+    cis::CisServer own_server;
+    if (demo) {
+        own_server.add_samples();
+        if (!own_server.start("127.0.0.1", 0)) {
+            std::fprintf(stderr, "The server for the tour does not start.\n");
             return 1;
         }
         host = "127.0.0.1";
-        port = local_srv.bound_port();
+        port = own_server.bound_port();
+        user = "70000,1234";
+        password = "demo";
     }
+    if (user.empty() || port < 1 || port > 65535) return usage(stderr);
+    if (password.empty()) password = cis::ask_password("Password: ");
 
-    cis::CisClient cli;
-    if (!cli.connect_and_login(host, port, user_id, password, cis::kEscIdCsi301Term)) {
-        std::fprintf(stderr, "Connection/login failed to %s:%u\n", host.c_str(), port);
+    cis::CisClient client;
+    if (!client.connect_and_login(host, static_cast<uint16_t>(port), user, password, cis::kEscIdCsi301Term)) {
+        std::fprintf(stderr, "%s\n", client.last_error().c_str());
         return 1;
     }
-
-    std::printf("Connected to CompuServe Gateway %s:%u as %s (%s)\n",
-                host.c_str(), port, user_id.c_str(), cli.negotiated_esc_id().c_str());
-
+    std::printf("Signed on to %s, port %ld, as %s\n", host.c_str(), port, user.c_str());
     cis::DapMenuPage page;
-    if (cli.dap_get_page("CIS:MAIN", page)) {
-        std::printf("\n=== %s (%s) ===\n", page.title.c_str(), page.keyword.c_str());
-        for (size_t i = 0; i < page.items.size(); ++i) {
-            std::printf("  %zu. %-34s [%s]\n", i + 1, page.items[i].first.c_str(), page.items[i].second.c_str());
-        }
-    }
+    if (client.dap_get_page("CIS:MAIN", page)) show_page(page);
+    if (demo) return tour(client);
 
-    if (demo_mode) {
-        std::vector<cis::ForumMessage> fmsgs;
-        if (cli.fap_list_messages(fmsgs)) {
-            std::printf("\n[FAP Forum Messages: %zu]\n", fmsgs.size());
-            for (const auto& m : fmsgs) {
-                std::printf("  #%u [%s] %s (%s): %s\n", m.id, m.section.c_str(), m.author.c_str(), m.user_id.c_str(), m.subject.c_str());
-            }
-        }
-        std::vector<cis::StockQuote> qs;
-        if (cli.hmi_get_quotes({"HRB", "CSRV", "DEC"}, qs)) {
-            std::printf("\n[HMI Quotes]\n");
-            for (const auto& q : qs) {
-                std::printf("  %-5s %-36s %7s (%s)\n", q.ticker.c_str(), q.company.c_str(), q.price.c_str(), q.change.c_str());
-            }
-        }
-        std::string wx;
-        if (cli.hmi_get_weather("CMH", wx)) {
-            std::printf("\n[HMI Weather] %s\n", wx.c_str());
-        }
-        cli.disconnect();
-        return 0;
-    }
-
-    std::printf("\nCommands: go <kw> | forum | mail | cb <msg> | quotes | weather <city> | news | quit\n");
+    std::printf("\nCommands: mail | read N | send MEMBER SUBJECT | delete N | go WORD | forum | cb [TEXT]\n"
+                "          quotes | weather CITY | news | quit\n");
     std::string line;
-    while (std::printf("\nCIS! "), std::fflush(stdout), std::getline(std::cin, line)) {
-        std::istringstream iss(line);
-        std::string cmd;
-        iss >> cmd;
-        if (cmd == "quit" || cmd == "bye" || cmd == "/log") break;
-        if (cmd == "go") {
-            std::string kw; iss >> kw;
-            if (kw.empty()) kw = "CIS:MAIN";
-            if (cli.dap_get_page(kw, page)) {
-                std::printf("=== %s ===\n", page.title.c_str());
-                for (size_t i = 0; i < page.items.size(); ++i)
-                    std::printf("  %zu. %s [%s]\n", i + 1, page.items[i].first.c_str(), page.items[i].second.c_str());
-            }
-        } else if (cmd == "forum") {
-            std::vector<cis::ForumMessage> fmsgs;
-            if (cli.fap_list_messages(fmsgs)) {
-                for (const auto& m : fmsgs)
-                    std::printf("  #%u [%s] %s: %s\n", m.id, m.section.c_str(), m.author.c_str(), m.subject.c_str());
-            }
-        } else if (cmd == "mail") {
-            std::vector<cis::MailMessage> mms;
-            if (cli.emp_list_mail(mms)) {
-                for (const auto& m : mms)
-                    std::printf("  #%u From:%s Subj:%s\n", m.id, m.from.c_str(), m.subject.c_str());
-            }
-        } else if (cmd == "cb") {
-            std::string msg;
-            std::getline(iss, msg);
-            if (!msg.empty() && msg[0] == ' ') msg.erase(0, 1);
-            if (!msg.empty()) cli.rtc_send_room(1, msg);
-            std::vector<cis::CbChatLine> cls;
-            if (cli.rtc_listen(cls)) {
-                for (const auto& c : cls)
-                    std::printf("  [Ch%u] <%s> %s\n", c.channel, c.handle.c_str(), c.text.c_str());
-            }
-        } else if (cmd == "quotes") {
-            std::vector<cis::StockQuote> qs;
-            if (cli.hmi_get_quotes({"HRB", "CSRV", "DEC"}, qs)) {
-                for (const auto& q : qs)
-                    std::printf("  %-5s %s %s (%s)\n", q.ticker.c_str(), q.company.c_str(), q.price.c_str(), q.change.c_str());
-            }
-        } else if (cmd == "weather") {
-            std::string city; iss >> city;
-            if (city.empty()) city = "CMH";
-            std::string wx;
-            if (cli.hmi_get_weather(city, wx)) std::printf("  %s\n", wx.c_str());
-        } else if (cmd == "news") {
-            std::vector<std::pair<std::string, std::string>> ns;
-            if (cli.nsp_list_stories(ns)) {
-                for (const auto& s : ns) std::printf("  * %s\n    %s\n", s.first.c_str(), s.second.c_str());
-            }
+    while (client.connected()) {
+        for (const auto& notice : client.take_notices()) std::printf("* %s\n", plain(notice).c_str());
+        std::printf("\nCIS! ");
+        std::fflush(stdout);
+        if (!std::getline(std::cin, line)) break;
+        std::istringstream words(line);
+        std::string command, rest;
+        words >> command;
+        unsigned number = 0;
+        if (command == "quit" || command == "bye" || command == "/log") break;
+        if (!client.idle(0)) break; // What has arrived while the person was typing
+        const auto tried = client.last_error();
+        if (command == "mail") show_mail(client);
+        else if (command == "read" && words >> number) read_mail(client, number);
+        else if (command == "delete" && words >> number) {
+            if (number <= 0xFFFF && client.mail_remove(static_cast<uint16_t>(number))) std::printf("  Deleted.\n");
         }
+        else if (command == "send") send_mail(client, words);
+        else if (command == "go") {
+            words >> rest;
+            if (client.dap_get_page(rest.empty() ? "CIS:MAIN" : rest, page)) show_page(page);
+        }
+        else if (command == "forum") show_forum(client);
+        else if (command == "cb") {
+            std::getline(words >> std::ws, rest);
+            std::vector<cis::CbChatLine> lines;
+            if ((rest.empty() || client.rtc_send_room(1, rest)) && client.rtc_listen(lines))
+                for (const auto& c : lines)
+                    std::printf("  [Ch%u] <%s> %s\n", c.channel, plain(c.handle).c_str(), plain(c.text).c_str());
+        }
+        else if (command == "quotes") show_quotes(client);
+        else if (command == "weather") {
+            std::string report;
+            words >> rest;
+            if (client.hmi_get_weather(rest.empty() ? "CMH" : rest, report)) std::printf("  %s\n", plain(report).c_str());
+        }
+        else if (command == "news") {
+            std::vector<std::pair<std::string, std::string>> stories;
+            if (client.nsp_list_stories(stories))
+                for (const auto& s : stories) std::printf("  * %s\n    %s\n", plain(s.first).c_str(), plain(s.second, true).c_str());
+        }
+        else if (!command.empty()) std::printf("  I do not know that command.\n");
+        if (client.last_error() != tried) std::printf("  %s\n", plain(client.last_error()).c_str());
     }
-    cli.disconnect();
-    return 0;
+    for (const auto& notice : client.take_notices()) std::printf("* %s\n", plain(notice).c_str());
+    const bool lost = !client.connected();
+    if (lost) std::printf("%s\n", plain(client.last_error()).c_str());
+    client.disconnect();
+    return lost ? 1 : 0;
 }
