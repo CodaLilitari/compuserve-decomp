@@ -193,11 +193,16 @@ void CALLBACK exercise(HWND,UINT,UINT_PTR,DWORD) {
             *reinterpret_cast<HWND*>(found)=child;
             return FALSE;
         },reinterpret_cast<LPARAM>(&name));
-        static int building=0; // It appears before it is complete.
-        if ((!name || input(name).empty()) && ++building<100) { --step; return; }
-        const auto offered=input(name); // Windows leaves out known endings unless its user wants to see them.
-        CHECK(offered=="cis test plan.gif" || offered=="cis test plan");
-        SetWindowTextA(name,saved.c_str());
+        // It appears before it is complete, and notices a new name a little later.
+        static int building=0,typed=0;
+        if (!typed) {
+            if ((!name || input(name).empty()) && ++building<100) { --step; return; }
+            const auto offered=input(name); // Windows leaves out known endings unless its user wants to see them.
+            CHECK(offered=="cis test plan.gif" || offered=="cis test plan");
+            SetWindowTextA(name,saved.c_str());
+        }
+        if (++typed<6) { --step; return; }
+        CHECK(input(name)==saved);
         click(IDOK); break;
     }
     case 45: click(IDCANCEL); break;
