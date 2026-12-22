@@ -346,10 +346,12 @@ void check() {
     DeleteFileA(map.c_str());
     CHECK(click(read, 272) && desk.notice("From: 70000,1002 (Ben Carr)") && desk.notice("Save the file MAP.GIF", IDYES));
     CHECK(desk.pick("Save the file of this message", map));
-    std::ifstream saved(map, std::ios::binary);
-    CHECK(std::string(std::istreambuf_iterator<char>(saved), {}) == first.parts[1].bytes);
-    saved.close();
-    DeleteFileA(map.c_str());
+    // WinCIM writes it when that window has gone.
+    CHECK(await([&] {
+        std::ifstream saved(map, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(saved), {}) == first.parts[1].bytes;
+    }));
+    CHECK(await([&] { return DeleteFileA(map.c_str()) != FALSE; }));
     CHECK(click(read, 228));
     HWND compose = desk.dialog("Create Mail");
     NEED(compose);
