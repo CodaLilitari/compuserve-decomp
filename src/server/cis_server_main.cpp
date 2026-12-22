@@ -1,7 +1,7 @@
 // cis_server: a host for the terminals of this project
 #include "cis_eras.h"
 #include "cis_session.h"
-#include "../cli/ask.h"
+#include "../cli/console.h"
 #include <algorithm>
 #include <chrono>
 #include <csignal>
@@ -17,8 +17,8 @@ static int usage(FILE* out) {
     std::fprintf(out,
         "Usage: cis_server [--data DIRECTORY] [--host 127.0.0.1] [--port %u] [--idle MINUTES]\n"
         "       cis_server --data DIRECTORY --members\n"
-        "       cis_server --data DIRECTORY --add-member 70000,1234 \"NAME\"   (asks for the password)\n"
-        "       cis_server --data DIRECTORY --remove-member 70000,1234\n"
+        "       cis_server --data DIRECTORY --add-member \"70000,1234\" \"NAME\"   (asks for the password)\n"
+        "       cis_server --data DIRECTORY --remove-member \"70000,1234\"\n"
         "\n"
         "Members and their mail live in DIRECTORY. Without it the server has two sample members,\n"
         "70000,1234 and 70000,1001, both with the password \"demo\", and keeps nothing.\n"
@@ -59,7 +59,7 @@ int main(int argc, char** argv) {
         if (members || !add.empty() || !remove.empty()) return usage(stderr);
         server.add_samples();
     }
-    else if (!server.store().open(data, error)) {
+    else if (!server.store().open(cis::file_name(data), error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }
@@ -67,12 +67,13 @@ int main(int argc, char** argv) {
 
     if (!add.empty() || !remove.empty() || members) {
         bool good = true;
-        if (!add.empty()) good = server.store().set_member(add, name, cis::ask_password("Password for " + add + ": "), error);
+        if (!add.empty()) good = server.store().set_member(add, cis::from_argument(name), cis::ask_password("Password for " + add + ": "), error);
         else if (!remove.empty()) good = server.store().remove_member(remove, error);
         if (!good) std::fprintf(stderr, "%s\n", error.c_str());
         if (members)
             for (const auto& m : server.store().members())
-                std::printf("%-12s %s (%zu messages)\n", m.id.c_str(), m.name.c_str(), server.store().list(m.id).size());
+                std::printf("%-12s %s (%u messages)\n", m.id.c_str(), cis::to_terminal(m.name).c_str(),
+                            static_cast<unsigned>(server.store().list(m.id).size()));
         else if (good) std::printf("Done. A server that is running now must be restarted to notice.\n");
         return good ? 0 : 1;
     }
@@ -84,8 +85,8 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "Cannot listen on %s, port %ld.\n", host.c_str(), port);
         return 1;
     }
-    std::printf("Listening on %s, port %u. %zu members%s.\n", host.c_str(), server.bound_port(),
-                server.store().members().size(), data.empty() ? ", samples that are not kept" : "");
+    std::printf("Listening on %s, port %u. %u members%s.\n", host.c_str(), server.bound_port(),
+                static_cast<unsigned>(server.store().members().size()), data.empty() ? ", samples that are not kept" : "");
     if (server.store().members().empty()) std::printf("Nobody can sign on yet. Use --add-member.\n");
     std::fflush(stdout);
     while (!g_stop) std::this_thread::sleep_for(std::chrono::milliseconds(100));

@@ -6,6 +6,7 @@
 #include <commctrl.h>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <functional>
 
 namespace {
@@ -273,19 +274,36 @@ void check() {
     CHECK(text(read, 210) == "70000,1002 (Ben Carr)" && text(read, 280) == "High" && text(read, 244) == "Personal");
     CHECK(has(text(read, 87), "Hi Ann,\r\n\r\nthe caf\xE9 on High Street?\r\n\r\nBen") && 
           has(text(read, 87), "[File: MAP.GIF, 3000 bytes") && has(text(read, 87), "How to get there"));
-    shot("desktop-read-live");
+    shot("desktop-read");
     CHECK(click(read, 228));
     HWND compose = desk.dialog("Create Mail");
     NEED(compose);
     CHECK(text(compose, Subject) == "Re: Lunch at noon?");
     enter(compose, Body, "Yes!\r\nSee you there.");
-    shot("desktop-send-now");
+    char temporary[MAX_PATH]{};
+    GetTempPathA(MAX_PATH, temporary);
+    const std::string table = std::string(temporary) + "TABLE.GIF", content("GIF87a\0\r\n\xFF", 10);
+    { std::ofstream(table, std::ios::binary) << content; }
+    CHECK(click(compose, 272));
+    HWND attach = desk.dialog("File Attachment");
+    NEED(attach);
+    enter(attach, 219, table);
+    enter(attach, 246, "Our table");
+    SendMessageA(attach, WM_COMMAND, MAKEWPARAM(219, EN_CHANGE), reinterpret_cast<LPARAM>(GetDlgItem(attach, 219)));
+    CHECK(text(attach, 275) == "GIF");
+    shot("desktop-attach");
+    CHECK(click(attach, IDOK) && await([&] { return !IsWindow(attach); }));
+    CHECK(IsDlgButtonChecked(compose, 273) == BST_CHECKED);
+    DeleteFileA(table.c_str()); // It was read already.
+    shot("desktop-compose");
     CHECK(click(compose, SendNow) && await([&] { return !IsWindow(compose); }, 15000));
     std::vector<cis::mail::Summary> list;
     cis::MailItem got;
     CHECK(ben.mail_list(list) && list.size() == 1 && ben.mail_read(list[0], got));
     CHECK(got.subject == "Re: Lunch at noon?" && got.sender.id == "70000,1001" && got.sender.name == "Ann Bell");
-    CHECK(got.parts.size() == 1 && got.parts[0].type == cis::mail::kReformattable && body(got) == "Yes!\nSee you there.");
+    CHECK(got.parts.size() == 2 && got.parts[0].type == cis::mail::kReformattable && body(got) == "Yes!\nSee you there.");
+    CHECK(got.parts[1].type == cis::mail::kGif && got.parts[1].bytes == content);
+    CHECK(got.parts[1].file_name == "TABLE.GIF" && got.parts[1].description == "Our table");
     CHECK(got.in_reply_to == server.store().read("70000,1001", 1)->id && !got.in_reply_to.empty());
     CHECK(got.attributes.importance == 2 && got.attributes.sensitivity == 1); // As in the letter that it answers
     CHECK(click(read, IDOK) && await([&] { return !IsWindow(read); }));
@@ -303,16 +321,8 @@ void check() {
     basket = desk.dialog("In-Basket");
     NEED(basket);
     CHECK(rows(basket) == 2 && row(basket, 0, "70000,1002 (Ben Carr)\tLunch at noon?") && row(basket, 1, "70000,1002 (Ben Carr)\tA table"));
-    shot("desktop-in-basket-live");
+    shot("desktop-inbox");
     CHECK(click(basket, IDCANCEL) && await([&] { return !IsWindow(basket); }));
-    if (pictures) {
-        SetForegroundWindow(desk.frame);
-        PostMessageA(desk.frame, WM_SYSCOMMAND, SC_KEYMENU, 'f');
-        shot("menu-file");
-        PostMessageA(desk.frame, WM_CANCELMODE, 0, 0);
-        PostMessageA(desk.frame, WM_KEYDOWN, VK_ESCAPE, 0);
-        PostMessageA(desk.frame, WM_KEYDOWN, VK_ESCAPE, 0);
-    }
 
     std::puts("the connection window");
     desk.menu(Accounts);
@@ -343,6 +353,7 @@ void check() {
     SendDlgItemMessageA(people, 213, BM_CLICK, 0, 0); // CC
     CHECK(click(people, 205) && await([&] { return rows(people) == 2; }));
     CHECK(row(people, 1, "CC: 70000,7777"));
+    shot("desktop-recipient");
     CHECK(click(people, 208) && await([&] { return !IsWindow(people); }));
     CHECK(click(compose, 216));
     HWND options = desk.dialog("Message Options");
@@ -356,6 +367,7 @@ void check() {
     basket = desk.dialog("Out-Basket");
     NEED(basket);
     CHECK(rows(basket) == 1 && row(basket, 0, "70000,1002 (Ben Carr)\tFor both of you"));
+    shot("desktop-outbox");
     // One bad recipient holds up the message, and the letter stays to be corrected.
     CHECK(click(basket, 208) && desk.notice("nothing was sent:\r\n\r\nCC: 70000,7777"));
     CHECK(ben.mail_list(list) && list.size() == 1 && rows(basket) == 1 && desk.pane(1) == "Connected");
@@ -465,11 +477,18 @@ void check() {
 } // namespace
 
 int main(int argc, char** argv) {
+    const std::string option = argc > 1 ? argv[1] : "";
+    if (option == "--hold") { // An invisible window, for tools/check_desktop.sh
+        MSG msg;
+        const HWND window = CreateWindowA("STATIC", "", 0, 0, 0, 0, 0, nullptr, nullptr, nullptr, nullptr);
+        while (window && GetMessageA(&msg, nullptr, 0, 0) > 0) DispatchMessageA(&msg);
+        return 0;
+    }
     if (!std::getenv("CIS_PRIVATE_PROFILE")) {
         std::puts("This check changes WinCIM's settings. Start it with tools/check_desktop.sh.");
         return 2;
     }
-    pictures = argc > 1 && std::string(argv[1]) == "--pictures";
+    pictures = option == "--pictures";
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     RegDeleteKeyA(HKEY_CURRENT_USER, key);
     check();

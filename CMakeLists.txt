@@ -40,7 +40,7 @@ if(WIN32)
         set(CIS_WIN32_LINK_FLAGS "-static-libgcc" "-static-libstdc++" "-Wl,-Bstatic" "-lwinpthread" "-Wl,-Bdynamic")
     endif()
 
-    # 100% Instruction-Verified Standalone Launchers & Utilities
+    # Small helpers, recreated from the code of the originals
     add_executable(gocserve WIN32 src/gocserve/gocserve.cpp)
     target_include_directories(gocserve PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_link_options(gocserve PRIVATE ${CIS_WIN32_LINK_FLAGS})
@@ -53,7 +53,7 @@ if(WIN32)
     target_link_libraries(k PRIVATE advapi32)
     target_link_options(k PRIVATE ${CIS_WIN32_LINK_FLAGS})
 
-    # 10 Rebuilt Functional Win32 DLLs with Exact Ordinal + Name Export Parity
+    # Libraries with the export tables of the originals. docs/DECOMP_STATUS.md says what is behind them.
     foreach(dll_spec
         "gtbn240c;src/dlls/gtbn240c.cpp;src/dlls/gtbn240c.def"
         "fcfold32;src/dlls/fcfold32.cpp;src/dlls/fcfold32.def"
@@ -77,7 +77,7 @@ if(WIN32)
         endif()
     endforeach()
 
-    # 5 CompuServe 3.0.1 Service Plugin DLLs (@1 Register)
+    # The five service plug-ins of CompuServe 3.0.1 (@1 Register)
     foreach(plug_spec
         "formcb;1"
         "news;2"
@@ -95,7 +95,7 @@ if(WIN32)
         endif()
     endforeach()
 
-    # 4 Interactive Standalone Multi-Era Win32 Clients
+    # The desktops
     foreach(era_spec
         "vidtex;1985"
         "wincim;1995"
@@ -125,12 +125,6 @@ if(WIN32)
 else()
     enable_testing()
 
-    add_executable(cis_server src/server/cis_server_main.cpp)
-    target_link_libraries(cis_server PRIVATE cis_core)
-
-    add_executable(cis_cli src/cli/cis_cli.cpp)
-    target_link_libraries(cis_cli PRIVATE cis_core)
-
     add_executable(test_cis_core tests/test_cis_core.cpp)
     target_link_libraries(test_cis_core PRIVATE cis_core)
     add_test(NAME test_cis_core COMMAND test_cis_core)
@@ -145,6 +139,16 @@ else()
 
     add_executable(test_service_catalog tests/test_service_catalog.cpp)
     add_test(NAME test_service_catalog COMMAND test_service_catalog)
+endif()
+
+# The host and its command line client, for every system
+add_executable(cis_server src/server/cis_server_main.cpp)
+target_link_libraries(cis_server PRIVATE cis_core)
+add_executable(cis_cli src/cli/cis_cli.cpp)
+target_link_libraries(cis_cli PRIVATE cis_core)
+if(MINGW)
+    target_link_options(cis_server PRIVATE -static)
+    target_link_options(cis_cli PRIVATE -static)
 endif()
 
 # Optional interactive regression fixture. No original media required.

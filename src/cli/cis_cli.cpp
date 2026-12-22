@@ -1,5 +1,5 @@
 // cis_cli: signs on to a host and uses its services from a command line
-#include "ask.h"
+#include "console.h"
 #include "cis_eras.h"
 #include "cis_session.h"
 #include <cstdio>
@@ -12,7 +12,7 @@ namespace {
 
 int usage(FILE* out) {
     std::fprintf(out,
-        "Usage: cis_cli [--host 127.0.0.1] [--port %u] --user 70000,1234 [--pass PASSWORD]\n"
+        "Usage: cis_cli [--host 127.0.0.1] [--port %u] --user \"70000,1234\" [--pass PASSWORD]\n"
         "       cis_cli --demo     (a short tour with a server of its own)\n"
         "Without --pass the program asks for the password.\n", unsigned{cis::kDefaultWinCimPort});
     return out == stdout ? 0 : 2;
@@ -25,13 +25,13 @@ std::string plain(const std::string& s, bool lines = false) {
         const auto b = static_cast<unsigned char>(c);
         out += b >= 0x20 && b != 0x7F ? c : (lines && c == '\n') ? '\n' : ' ';
     }
-    return out;
+    return cis::to_terminal(out);
 }
 
 void show_page(const cis::DapMenuPage& page) {
     std::printf("\n=== %s (%s) ===\n", plain(page.title).c_str(), plain(page.keyword).c_str());
     for (size_t i = 0; i < page.items.size(); ++i)
-        std::printf("  %zu. %-34s [%s]\n", i + 1, plain(page.items[i].first).c_str(), plain(page.items[i].second).c_str());
+        std::printf("  %u. %-34s [%s]\n", static_cast<unsigned>(i + 1), plain(page.items[i].first).c_str(), plain(page.items[i].second).c_str());
 }
 
 void show_forum(cis::CisClient& client) {
@@ -69,7 +69,7 @@ void read_mail(cis::CisClient& client, unsigned number) {
                 m.sent.hour, m.sent.minute, plain(m.subject).c_str());
     for (const auto& part : m.parts) {
         if (cis::mail::is_text(part.type)) std::printf("\n%s\n", plain(cis::mail::read_text(part.type, part.bytes), true).c_str());
-        else std::printf("\n(Attached: %s, %zu bytes)\n", plain(part.file_name).c_str(), part.bytes.size());
+        else std::printf("\n(Attached: %s, %u bytes)\n", plain(part.file_name).c_str(), static_cast<unsigned>(part.bytes.size()));
     }
 }
 
@@ -83,7 +83,7 @@ void send_mail(cis::CisClient& client, std::istringstream& rest) {
         return;
     }
     std::printf("Write the message. A line with only a period ends it.\n");
-    while (std::getline(std::cin, line) && line != ".") body += line + "\n";
+    while (std::getline(std::cin, line) && line != "." && line != ".\r") body += cis::from_terminal(line) + "\n";
     m.recipients = {{{"", to}, {}, 0}};
     m.parts = {{cis::mail::kAsShown, "", "", cis::mail::write_text(cis::mail::kAsShown, body)}};
     std::vector<cis::mail::SendReply::Problem> problems;
@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
         else if (option == "--host") host = argv[++i];
         else if (option == "--port") port = std::strtol(argv[++i], nullptr, 10);
         else if (option == "--user") user = argv[++i];
-        else if (option == "--pass") password = argv[++i];
+        else if (option == "--pass") password = cis::from_argument(argv[++i]);
         else return usage(stderr);
     }
     cis::CisServer own_server;
@@ -153,7 +153,8 @@ int main(int argc, char** argv) {
         std::printf("\nCIS! ");
         std::fflush(stdout);
         if (!std::getline(std::cin, line)) break;
-        std::istringstream words(line);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        std::istringstream words(cis::from_terminal(line));
         std::string command, rest;
         words >> command;
         unsigned number = 0;

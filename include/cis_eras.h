@@ -12,7 +12,7 @@ constexpr size_t kConEncryptBlockSize = 24;
 // Verified from CCTC230.DLL (DS:0x0A28, DS:0x10B8) and cctn240c.dll (0x4DB3C, 0x4E748)
 constexpr const char* kHmiLogonSwitch = ";HMI*PC3";
 constexpr const char* kDefaultGatewayHost = "Gateway.CompuServe.com";
-constexpr uint16_t kDefaultGatewayPort = 23;
+// WINCIM.EXE 2.0.1 (84:082D) and CCT240C.DLL (seg42:08EF), unless IPInboundPort names another one
 constexpr uint16_t kDefaultWinCimPort = 4144;
 constexpr uint8_t kDefaultConnectTimeoutSec = 20; // CCTC230.DLL seg41:05E1 (0x14)
 
