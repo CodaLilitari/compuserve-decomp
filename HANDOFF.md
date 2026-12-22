@@ -1,12 +1,12 @@
 # Handoff
 
-Last updated 22 December 2026 by Red (Claude). Branch `red/live-mail`, not merged yet.
+Last updated 22 December 2026 by Red (Claude). Merged into `main` the same day, from `red/live-mail`.
 
 ## Where it stands
 
 - **WinCIM 2.0.1 signs on to a host and exchanges mail**, in the original's windows: settings, password, Get New Mail, Search, reading, answering, files, deleting, Send/Receive All, Connection Info.
-- **The host is `cis_server`**, with members, hashed passwords and private mailboxes. Before this branch it accepted any password and showed everybody's mail to everybody.
-- **The packets are WinCIM's now.** Before this branch no real WinCIM could have read a message with text in it, or a list of mail: the packed text and the mail layouts were wrong. Our client and our host shared the mistakes, so the tests passed.
+- **The host is `cis_server`**, with members, hashed passwords and private mailboxes. Before 22 December it accepted any password and showed everybody's mail to everybody.
+- **The packets are WinCIM's now.** Before 22 December no real WinCIM could have read a message with text in it, or a list of mail: the packed text and the mail layouts were wrong. Our client and our host shared the mistakes, so the tests passed.
 - **The first correction was wrong in places, too.** It followed `CCT240C.DLL` and took subject, sender and "last piece" for something else. `WINCIM.EXE` itself settled it. Read the program, not only its libraries.
 - **VIDTEX, CompuServe 3.0.1 and 2000 are still offline samples**, and so are forums, CB, news, quotes and weather in WinCIM.
 - **Most of the 15 libraries are placeholders** with the right export table. The [status table](docs/DECOMP_STATUS.md#libraries) now says which.
