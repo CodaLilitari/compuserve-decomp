@@ -1,8 +1,10 @@
-# CompuServe Multi-Era Lineage (`1985` – `1999`)
+# The original releases (`1985` to `1999`)
 
-This document records the complete binary archaeology of the **7 unmodified retail CompuServe baselines** across **6 architectural eras**, verified locally via `tools/verify_reference.py` (`reference/` is gitignored; zero original binaries or assets are committed).
+What is in the seven archives that this project studies, and how the programs changed. `tools/verify_reference.py` compares your copies with the fingerprints. [Unpacking](REVERSE_ENGINEERING.md#unpacking-the-originals) takes one command. None of the files is in this repository.
 
-## Verified Reference Baselines
+![From VIDTEX to CompuServe 2000](screenshots/eras-evolution.png)
+
+## The archives
 
 | # | Era / Product | Year | Platform / Format | Archive | Size | SHA-256 |
 |---|---|---|---|---|---:|---|
@@ -10,32 +12,42 @@ This document records the complete binary archaeology of the **7 unmodified reta
 | 2 | **WinCIM 1.4** | 1995 | Windows 3.1 (Win16 NE, ISv2) | `WINCIM-v1.4.zip` | 1,360,609 B | `275c33c9312e823ec742e2718319d3ad606d236c4dff8ab28112ba52cc3a3e9f` |
 | 3 | **WinCIM 2.0.1** | 1995 | Windows 3.1/95 (Win16 NE, ISv3) | `Compuserve_2.0.1.zip` | 2,783,976 B | `c458b649e5a3618453aa0b4bc941dd23e79a03b78dea4230b70c012715e9d491` |
 | 4 | **NetLauncher / SPRY Mosaic 1.00** | 1995 | Windows 3.1 (Win16 NE, ISv3) | `NETLNCH.zip` | 1,187,089 B | `d6f9e440ccc52cfaf55e380c3dce6d3e3d56ece4f2c955e1076589abcb8288fe` |
-| 5 | **CompuServe 3.0.1 ("CSi 3.0")** | 1996 | Windows 95/NT (Win32 PE, MSVC 4.2) | `CompuServe301and25.iso` | 212,914,176 B | `e8714d109c56f17ff2386a2efc2baf5e873c96d9204395192d43d39f22bf138b` |
-| 6 | **CompuServe 2.6 (Win16 Peak)** | 1998 | Windows 3.1 (Win16 NE, 4 floppies) | `CompuServe2.6-Disk1.img` | 1,474,560 B | `4e0a83c96b3b1cdb0a1be0e94a3a291d8572e6fb6ea52b15e473abd122c4f9bf` |
+| 5 | **CompuServe 3.0.1 ("CSi 3.0")**, with WinCIM 2.5 on the same CD | 1996 | Windows 95/NT (Win32 PE, MSVC 4.2) | `CompuServe301and25.iso` | 212,914,176 B | `e8714d109c56f17ff2386a2efc2baf5e873c96d9204395192d43d39f22bf138b` |
+| 6 | **CompuServe 2.6**, first of four disks | 1998 | Windows 3.1 (Win16 NE, ISv3) | `CompuServe2.6-Disk1.img` | 1,474,560 B | `4e0a83c96b3b1cdb0a1be0e94a3a291d8572e6fb6ea52b15e473abd122c4f9bf` |
 | 7 | **CompuServe 2000 v5.0 (Rev 28.44a)** | 1999 | Windows 95/98 (Win32 PE, Wise) | `SetupCS2000.exe` | 27,529,592 B | `84e95106be70a312c68dd2fbae69ca5827ffd1326167a795d64644f357d27da5` |
 
-## Architectural Evolution Across Eras
+## How the programs changed
 
-### Era 1: VIDTEX Terminal & RLE Graphics (`1985`)
-- Volume `/VIDTEX` (ProDOS) ships `VIDTEX.SYSTEM` (559 B, `$2000`), `VIDTEX.II` (26,447 B, `$4000`, `"CompuServe VIDTEX V4.1 02/25/85"`), and modular loadable comm/video/printer drivers (`COM.SSC`, `COM.6850`, `COM.MICII`, `VID.VIDEOTERM`, `PRT.GRAPPLER`).
-- Answers host `ESC I` probes with **`#AP2C4.1,XX,SS7G,CC,XX,GH,GM,PB,DT,CB`** (verified at `$49FD` inside `VIDTEX.II`): Apple II VIDTEX v4.1, high/medium CompuServe RLE graphics (`GH`/`GM`), Protocol B (`PB`), Data Transfer (`DT`), and CB Simulator (`CB`).
+### VIDTEX 4.1 (1985)
 
-### Era 2: WinCIM 1.4 (`1995`, InstallShield v2)
-- Monolithic 16-bit NE `WINCIM.EXE` (`1,192,160 B`, 109 segments, 175 exports) bundled with `FC210.DLL` (Filing Cabinet, 90 exports), `TX.DLL`/`TX_RTF.DLL` (DBS GmbH Bremen rich-text engine), `SIGNUP.EXE`, and the 10 KB Borland C++ `GOCSERVE.EXE` launcher stub.
-- Connection, B+, and HMI code lived inside `WINCIM.EXE` prior to being split into the standalone CompuServe Connection Toolbox DLL.
+- The disk `/VIDTEX` starts `VIDTEX.SYSTEM` (559 bytes at `$2000`), which loads `VIDTEX.II` (26,447 bytes at `$4000`, "CompuServe VIDTEX V4.1 02/25/85"). Drivers for cards and printers are separate files: `COM.SSC`, `COM.6850`, `COM.MICII`, `VID.VIDEOTERM`, `PRT.GRAPPLER`.
+- It answers `ESC I` with `#AP2C4.1,XX,SS7G,CC,XX,GH,GM,PB,DT,CB` (`$49FD` in `VIDTEX.II`). `GH` and `GM` are RLE pictures in two sizes, `PB` is the B protocol.
 
-### Era 3: WinCIM 2.0.1 & NetLauncher (`1995`, InstallShield v3)
-- Introduces the modular **CompuServe Connection Toolbox** (`CCTC230.DLL`, 191 KB, **449 named exports**) splitting out `SIO*`, `NCSI*`, `INT14*`, `BP*` (B-Plus), `CON*` (Scripting & `CONENCRYPT`), `HMI*` (Host-Micro Interface), and `DAP*` (Display/Directory Application Protocol).
-- Adds CompuServe's own **Graphics Toolbox** (`GTB230.DLL`, 55 named exports: `GIF*`, `JPEG*`, `PNG*`, `VID*`), **CompuServe Internet Dialer** (`CID.EXE`, `CIDPPP.DLL`, `CIDRMT.DLL`), and **SPRY AIR Mosaic** (`AIRMOS.EXE`) to bridge CompuServe dial-up to Winsock TCP/IP (`Gateway.CompuServe.com`).
+### WinCIM 1.4 (1995)
 
-### Era 4: CompuServe 3.0.1 / CSi 3.0 (`1996`, Native Win32 PE)
-- Full 32-bit Windows 95/NT rewrite built with MSVC 4.2 / MFC 4.2 (`CS3.EXE` 805 KB + `CS3COR.DLL` 669 KB with 4,241 ordinal exports).
-- Ports the entire Connection Toolbox to Win32 as **`cctn240c.dll`** (375 KB, **663 exports**), Graphics Toolbox as **`GTBN240C.DLL`** (177 KB, **55 stdcall exports**), and Filing Cabinet as **`FCFOLD32.DLL`** (10 exports) + **`FCSERV32.EXE`**.
-- Splits CompuServe services into loadable `@1 Register` plugin DLLs: **`FORMCB.DLL`** (Forums & CB Simulator), **`NEWS.DLL`** (News Service Protocol), **`TERMIN.DLL`** (VIDTEX Terminal answering **`#IBXVIS1,PB,DT,CA,GF`**), **`DLGPP.DLL`** (Dialog Page Protocol), **`GENERL.DLL`**, and **`WINCIMR.DLL`**.
-- Keeps the exact same `CONENCRYPT` key (`"F}G!m{6~c[u>:o]w+"`), `;HMI*PC3` switch, and `Gateway.CompuServe.com` gateway as Win16 WinCIM.
+- `WINCIM.EXE` is one 16-bit program with 109 segments, 175 exports and 1,192,160 bytes. It has its own code for the connection, B+ packets and HMI.
+- Beside it: `FC210.DLL` for the Filing Cabinet (90 exports), `TX.DLL` and `TX_RTF.DLL` for formatted text (DBS GmbH, Bremen), `SIGNUP.EXE`, and the small `GOCSERVE.EXE`, which passes a service name to a running WinCIM.
 
-### Era 5: CompuServe 2.6 for Windows 3.1 (`1998`, Win16 NE Peak)
-- The final 16-bit WinCIM maintenance lineage; ships **`cct240c.dll`** with **743 fully named exports**—exposing every high-level CompuServe Application Protocol (`DAP`, `EMP`, `EMI`, `FAP`, `RTC`, `DPP`, `NSP`) by exact symbol name and ordinal, acting as the Rosetta Stone for Win32 `cctn240c.dll`'s ordinal-only table.
+### WinCIM 2.0.1 and NetLauncher (1995)
 
-### Era 6: CompuServe 2000 v5.0 (`1999`, AOL Acquisition Bridge)
-- Distributed via Wise Installation Wizard (`SetupCS2000.exe`, 262 CRC32-verified PE files); completely replaces the HMI/B+ WinCIM engine with AOL's 32-bit P3/FDO client (`WAOL` rebranded as **`wcs2000.exe`**, exporting `AolMDIClientProc` and `AolMDIFrameProc`, launched by 20 KB **`cs.exe`** using mutex `_AOLStart_AppMutex`), alongside `comm.dll`, `csddial.dll`, `sysres.dll`, `iwengx32.dll`, `dragman.dll`, `nls.dll`, and Johnson-Grace ART (`jg*gen.dll`).
+- WinCIM can use WinSock. A new dialer connects the computer to the Internet through CompuServe: `CID.EXE` with `CIDPPP.DLL` and `CIDRMT.DLL`. NetLauncher adds the browser SPRY AIR Mosaic (`AIRMOS.EXE`).
+- The dialer uses a library, `CCTC230.DLL`, with 449 named exports for lines (`SIO`, `NCSI`, `INT14`), B+ (`BP`), scripts and `CONENCRYPT` (`CON`), HMI (`HMI`) and menus (`DAP`). **`WINCIM.EXE` does not use it.** It still has its own code, in segments 87 to 98.
+- `GTB230.DLL` reads pictures: 55 named exports for GIF, JPEG, PNG and the screen.
+
+### CompuServe 3.0.1 (1996)
+
+- A new 32-bit program, built with Visual C++ 4.2 and MFC: `CS3.EXE` (805 KB) and `CS3COR.DLL` (669 KB, 4,241 exports by number).
+- The libraries moved to 32 bits: `cctn240c.dll` for the connection (375 KB, 663 exports), `GTBN240C.DLL` for pictures (177 KB, 55 exports), `FCFOLD32.DLL` for folders (10 exports) with the program `FCSERV32.EXE`.
+- Services became plug-ins with the single export `Register`: `FORMCB.DLL` (forums and CB), `NEWS.DLL`, `TERMIN.DLL` (terminal, answers `ESC I` with `#IBXVIS1,PB,DT,CA,GF`), `DLGPP.DLL` (dialog pages) and `GENERL.DLL`.
+- The key of `CONENCRYPT`, the `;HMI*PC3` behind the user name and the address `Gateway.CompuServe.com` are the same as in 1995.
+
+### WinCIM 2.5 and CompuServe 2.6 (Windows 3.1)
+
+- The CD of 3.0.1 also has WinCIM 2.5 for older computers. Its library `CCT240C.DLL` exports **741 functions by name**, for every protocol from menus to conferences. That made it the dictionary for the 32-bit `cctn240c.dll`, whose exports are only numbered.
+- Of CompuServe 2.6 we have the first disk only. `WINCIM.EXE` and the connection library are probably on the others.
+
+### CompuServe 2000 5.0 (1999)
+
+- After AOL took over CompuServe's online service, AOL's own client took its place. `wcs2000.exe` is AOL's `WAOL` with another name, and exports `AolMDIClientProc` and `AolMDIFrameProc`. It speaks AOL's P3 and FDO instead of HMI over B+.
+- `cs.exe` (20 KB) starts it and keeps a second copy from running with the mutex `_AOLStart_AppMutex`.
+- The Wise installer has 499 entries: 497 different files, 287 of them 32-bit programs and libraries, among them `comm.dll`, `csddial.dll`, `sysres.dll`, `iwengx32.dll`, `dragman.dll`, `nls.dll` and the picture decoders `jg*gen.dll`.

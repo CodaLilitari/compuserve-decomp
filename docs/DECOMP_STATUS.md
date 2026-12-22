@@ -1,49 +1,81 @@
-# Decompilation & Export Parity Ledger
+# What works
 
-## Verified Retail Baselines (`7/7`)
-Audited via `python3 tools/verify_reference.py`:
-1. `Vidtex_Copy.dsk` — CompuServe VIDTEX v4.1 (Apple II ProDOS, 1985)
-2. `WINCIM-v1.4.zip` — WinCIM 1.4 (Win16 NE, InstallShield v2, 1995)
-3. `Compuserve_2.0.1.zip` — WinCIM 2.0.1 (Win16 NE, InstallShield v3, 1995)
-4. `NETLNCH.zip` — CompuServe NetLauncher / SPRY AIR Mosaic v1.00.c6.07 (1995)
-5. `CompuServe301and25.iso` — CompuServe 3.0.1 ("CSi 3.0", Win32 PE, Nov 1996) & WinCIM 2.5
-6. `CompuServe2.6-Disk1.img` — CompuServe 2.6 for Windows 3.1 (Win16 NE Peak, 1998)
-7. `SetupCS2000.exe` — CompuServe 2000 v5.0 Rev 28.44a (Win32 PE Wise, 1999)
+A matching export table says that a library has the right names and numbers. It says nothing about what happens behind them. This page keeps the two apart.
 
-## Standalone Rebuilt Win32 Executables (`7`)
-| Binary | Era | Status | Verification |
-|---|---|---|---|
-| `gocserve.exe` | WinCIM 1.4–3.0.1 | **100% Instruction-Verified Decomp** | `seg1:13F6..16A4`, `WM_CIM_GO = 0x7F0D`, `wincim.exe +<target>` |
-| `cs.exe` | CompuServe 2000 v5.0 | **100% Instruction-Verified Decomp** | `0x00401000..0x004011F4`, `_AOLStart_AppMutex`, `[WCS2000] ClearRun` |
-| `k.exe` | CompuServe 3.0.1 | **100% Instruction-Verified Decomp** | `0x00401000`, `software\classes\news\shell\open\command` cleaner |
-| `vidtex.exe` | VIDTEX v4.1 (1985) | Interactive Win32 Rebuild | Live B+ TCP loopback + native 256×192 CompuServe RLE renderer |
-| `wincim.exe` | WinCIM 2.0.1 (1995) | Interactive Win32 Rebuild | `cim:main` class, `WM_CIM_GO = 0x7F0D`, Explore/Forums/Mail/CB/Quotes |
-| `cs3.exe` | CompuServe 3.0.1 (1996) | Interactive Win32 Rebuild | Dynamically loads rebuilt `gtbn240c`, `fcfold32`, `formcb`, `news`, `termin`, `dlgpp`, `generl` |
-| `wcs2000.exe` | CompuServe 2000 (1999) | Interactive Win32 Rebuild (**4/4 Exports**) | `AolMDIClientProc`, `AolMDIFrameProc`, `FrameToolbarProc`, `ToolMsgHandler` |
+## Windows programs
 
-## Rebuilt Win32 Export Parity (`135/135` Across 15 DLLs + `4/4` `wcs2000.exe` = `139/139`)
-Audited continuously via `python3 tools/check_export_parity.py`:
+| Program | Original | State |
+| --- | --- | --- |
+| `wincim.exe` | WinCIM 2.0.1, 1995 | **Signs on to a host, and mail works.** The rest is an offline sample behind the original's windows |
+| `vidtex.exe` | VIDTEX 4.1, 1985 | Offline sample: a terminal with menus and an RLE picture |
+| `cs3.exe` | CompuServe 3.0.1, 1996 | Offline sample: Home Desktop, Filing Cabinet, To-Do List, forum reader |
+| `wcs2000.exe` | CompuServe 2000 5.0, 1999 | Offline sample: toolbars and channels. Has the 4 exports of the original |
+| `gocserve.exe` | WinCIM, 1995 | Recreated from the original's code. Hands a service name to a running WinCIM |
+| `cs.exe` | CompuServe 2000 5.0 | Recreated from the original's code. Starts `wcs2000.exe` |
+| `k.exe` | CompuServe 3.0.1 | Recreated from the original's code. Repairs the `news:` entry in the registry |
 
-| DLL | Retail Era | Exports | Parity | Key Functionality |
-|---|---|---:|---|---|
-| `gtbn240c.dll` | CompuServe 3.0.1 | 55 | **55/55** | Graphics Toolbox (`WGTbx*`, `GIF*` LZW decoder, `JPEG*`, `PNG*`, `VID*` framebuffer) |
-| `csmedia2.dll` | CompuServe 3.0.1 | 20 | **20/20** | CompuServe Media API (`CsMedia*`) |
-| `fcfold32.dll` | CompuServe 3.0.1 | 10 | **10/10** | Filing Cabinet Folder Manager (`FCF_*` over `CABINET.DAT`) |
-| `csiras.dll` | CompuServe 3.0.1 | 9 | **9/9** | Dial-Up Networking / RAS phonebook manager (`@2..@10`) |
-| `formcb.dll` | CompuServe 3.0.1 | 1 | **1/1** | `@1 Register` — Forums (`FAP`) & CB Simulator (`RTC`) plugin |
-| `news.dll` | CompuServe 3.0.1 | 1 | **1/1** | `@1 Register` — News Service Protocol (`NSP`) plugin |
-| `termin.dll` | CompuServe 3.0.1 | 1 | **1/1** | `@1 Register` — VIDTEX Terminal (`#IBXVIS1,PB,DT,CA,GF`) plugin |
-| `dlgpp.dll` | CompuServe 3.0.1 | 1 | **1/1** | `@1 Register` — Dialog Page Protocol (`DPP`) plugin |
-| `generl.dll` | CompuServe 3.0.1 | 1 | **1/1** | `@1 Register` — General HMI & `DAP` plugin |
-| `raschk32.dll` | CompuServe 3.0.1 | 2 | **2/2** | `SIOWinsock16InUse`, `raschk_ThunkData32` |
-| `smmccta.dll` | CompuServe 3.0.1 | 2 | **2/2** | `RnaSessGetErrorString`, `RnaSessInitialize` |
-| `dragman.dll` | CompuServe 2000 v5.0 | 27 | **27/27** | Full stateful Drag-and-Drop manager (`NewDrag`..`TrackDrag`) |
-| `csddial.dll` | CompuServe 2000 v5.0 | 2 | **2/2** | `EnsureOnline`, `SetClientStatus` |
-| `iwengx32.dll` | CompuServe 2000 v5.0 | 2 | **2/2** | `IwEngInit`, `_DllMain@12` |
-| `sysres.dll` | CompuServe 2000 v5.0 | 1 | **1/1** | `GetResources` |
+The offline samples run against a small server inside the program. Nothing leaves the computer.
 
-## Portable Host Tools & Test Suite
-- `cis_server`: Standalone open-source CompuServe Gateway + ESC-I + B+ CRC-16-CCITT + Multi-CAP HMI TCP server.
-- `cis_cli`: Portable interactive terminal client (`go`, `forum`, `mail`, `cb`, `quotes`, `weather`, `news`).
-- `test_cis_core`: Unit tests for `CONENCRYPT`, ESC-I, SIXBIT, all 3 B/B+ checksum/CRC modes, HMI primitives, RLE, GIF87a LZW, and retail WinCIM 2.0.1 byte-for-byte format round-trips (`CABINET.DAT`, `FAVORITE.DAT`, `QUOTES.DAT`, `0003121G.000`).
-- `test_cis_loopback`: Full live localhost TCP session across DAP, FAP, EMP, RTC, HMI Quotes/Weather, NSP, and B+ RLE/GIF downloads.
+### WinCIM 2.0.1 on a host
+
+| | State |
+| --- | --- |
+| Sign-on with password, reasons when it fails, Cancel, Disconnect | Works |
+| Get New Mail, Search New Mail, Read, Reply, Forward, Delete | Works |
+| Create Mail, Out-Basket, Send and Receive All Mail | Works. CC, blind copies, importance, sensitivity, release and expiration dates |
+| Files with a message | One for each message, up to 4 MB together with the text. **More** in the reader saves it |
+| Connection window | Works, without a baud rate |
+| In-Basket, Out-Basket, Filing Cabinet | **In memory only.** They are empty again after a restart. Mail stays at the host until it is deleted in Get New Mail |
+| Receipts | Only a label. No receipt is sent |
+| Saved password, several sessions, modems | Not built. The controls are inactive |
+| Send File, Address Book, Member Directory, InfoPlex | Not built. The commands are inactive or show samples |
+| Forums, CB, news, quotes, weather, Explore on a host | Not built. They always show the offline sample |
+
+**Passwords and mail travel unencrypted, as in 1995.** Everything was tested under Wine. Nobody has run the live client on Windows yet.
+
+## Host and command line
+
+| Program | State |
+| --- | --- |
+| `cis_server` | Members with hashed passwords and private mailboxes, in a directory. Sign-on, packets and mail follow WinCIM 2.0.1. Menus, forum, CB, quotes, weather and news are samples in layouts of this project |
+| `cis_cli` | Signs on, reads, sends and deletes mail, shows the samples |
+
+**No original program has been tried against the server.** The tests hold a conversation written down from WinCIM's code. See [the protocols](PROTOCOLS.md).
+
+## Libraries
+
+All 15 have the export table of the original: 135 of 135 names and numbers, plus 4 in `wcs2000.exe`. Behind the names:
+
+| Library | Exports | State |
+| --- | ---: | --- |
+| `gtbn240c.dll` | 55 | **Partly.** Reads GIF, keeps a picture in memory, answers questions about it. JPEG and PNG report that they cannot be read. Indexed pixels, saved areas and clearing by index do nothing |
+| `fcfold32.dll` | 10 | **In memory.** Folders can be added, found, renamed and deleted. It does not open `CABINET.DAT`, although `cis_core` can read and write that file |
+| `csiras.dll` | 9 | **In memory.** Entries can be set, renamed and deleted. It never touches Windows' own dial-up entries |
+| `dragman.dll` | 27 | **In memory.** Keeps the state of a drag. Not compared with the original's behavior |
+| `csmedia2.dll` | 20 | Mostly a placeholder. Holds bytes and a sound format, recognizes WAV and MIDI, plays nothing |
+| `formcb.dll`, `news.dll`, `termin.dll`, `dlgpp.dll`, `generl.dll` | 1 each | Placeholder. `Register` reports the name of the plug-in |
+| `raschk32.dll`, `smmccta.dll` | 2 each | Placeholder with fixed answers |
+| `csddial.dll`, `iwengx32.dll`, `sysres.dll` | 2, 2, 1 | Placeholder with fixed answers |
+
+## Portable library
+
+| Part | State | Checked by |
+| --- | --- | --- |
+| B+ packets (`cis_link`) | Complete for messages. No file transfer | Expected bytes, damaged and lost packets, fuzzer |
+| Fields and packed text (`cis_hmi`, `cis_sixbit`) | Complete | Expected bytes, every character, fuzzer |
+| Session and mail messages (`cis_start`, `cis_mail`) | Complete for what WinCIM uses | Expected bytes from `WINCIM.EXE`, fuzzer |
+| Members and mailboxes (`Store`) | Complete | Restart, damaged files, limits |
+| RLE and GIF, `CABINET.DAT`, `FAVORITE.DAT`, `QUOTES.DAT` | Complete for reading. GIF writing is minimal | Round trips, original files of WinCIM 2.0.1, fuzzer |
+| `CONENCRYPT` | Complete, and used nowhere | Round trip |
+
+## Original archives
+
+`tools/verify_reference.py` knows the fingerprints of these seven. None of them is in the repository. [Details](ERAS_EVOLUTION.md).
+
+1. `Vidtex_Copy.dsk`: VIDTEX 4.1 for the Apple II, 1985
+2. `WINCIM-v1.4.zip`: WinCIM 1.4, 1995
+3. `Compuserve_2.0.1.zip`: WinCIM 2.0.1, 1995
+4. `NETLNCH.zip`: NetLauncher with SPRY AIR Mosaic, 1995
+5. `CompuServe301and25.iso`: CompuServe 3.0.1, 1996, and WinCIM 2.5
+6. `CompuServe2.6-Disk1.img`: the first of four disks of CompuServe 2.6, 1998. `WINCIM.EXE` is not on it
+7. `SetupCS2000.exe`: CompuServe 2000 5.0, 1999
