@@ -20,7 +20,7 @@ Last updated 22 December 2026 by Red (Claude). Branch `red/live-mail`, not merge
 | Fuzzer, 1.5 million inputs with the present code | No crashes |
 | Windows build | No warnings |
 | `verify_reference.py`, `check_export_parity.py` | 7 of 7 archives, 139 of 139 exports |
-| Original `CABINET.DAT`, `FAVORITE.DAT`, `QUOTES.DAT` and a GIF | Read, and written back byte for byte |
+| `CABINET.DAT`, `FAVORITE.DAT` and `QUOTES.DAT` of WinCIM 2.0.1 | Read, and written back byte for byte |
 | **An original WinCIM against `cis_server`** | **Never tried** |
 | **Signing on and mail on real Windows, Visual Studio, Mac** | **Not tested** |
 
@@ -31,7 +31,7 @@ Last updated 22 December 2026 by Red (Claude). Branch `red/live-mail`, not merge
 3. **Keep the baskets and the cabinet on disk.** `cis_cabinet.cpp` reads and writes `CABINET.DAT`. The format of the messages in it (`FC210.DLL`) is not known yet. Only then can **Delete Retrieved Mail** work.
 4. **The next service: forums or news.** `python3 tools/hmi_calls.py WINCIM.EXE 3` (or 6) lists the messages. Then follow the mail: `cis_mail.cpp` for the layouts, bytes from the original in `test_wire.cpp`, the host, the windows.
 5. **Get rid of the samples in our own layouts** in `answer_samples()` as real services replace them.
-6. **Address Book.** WinCIM's is a file of its own, `AKEYS.DAT` with its indexes.
+6. **Address Book.** WinCIM keeps it in files of its own, probably `AKEYS.DAT` with its indexes.
 
 ## Good to know
 

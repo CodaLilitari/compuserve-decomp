@@ -71,9 +71,10 @@ int main(int argc, char** argv) {
         else if (!remove.empty()) good = server.store().remove_member(remove, error);
         if (!good) std::fprintf(stderr, "%s\n", error.c_str());
         if (members)
-            for (const auto& m : server.store().members())
-                std::printf("%-12s %s (%u messages)\n", m.id.c_str(), cis::to_terminal(m.name).c_str(),
-                            static_cast<unsigned>(server.store().list(m.id).size()));
+            for (const auto& m : server.store().members()) {
+                const auto count = static_cast<unsigned>(server.store().list(m.id).size());
+                std::printf("%-12s %s (%u message%s)\n", m.id.c_str(), cis::to_terminal(m.name).c_str(), count, count == 1 ? "" : "s");
+            }
         else if (good) std::printf("Done. A server that is running now must be restarted to notice.\n");
         return good ? 0 : 1;
     }
