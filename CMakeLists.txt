@@ -122,23 +122,6 @@ if(WIN32)
     else()
         target_sources(wcs2000 PRIVATE src/client/wcs2000.def)
     endif()
-else()
-    enable_testing()
-
-    add_executable(test_cis_core tests/test_cis_core.cpp)
-    target_link_libraries(test_cis_core PRIVATE cis_core)
-    add_test(NAME test_cis_core COMMAND test_cis_core)
-
-    add_executable(test_wire tests/test_wire.cpp)
-    target_link_libraries(test_wire PRIVATE cis_core)
-    add_test(NAME test_wire COMMAND test_wire)
-
-    add_executable(test_cis_loopback tests/test_cis_loopback.cpp)
-    target_link_libraries(test_cis_loopback PRIVATE cis_core)
-    add_test(NAME test_cis_loopback COMMAND test_cis_loopback)
-
-    add_executable(test_service_catalog tests/test_service_catalog.cpp)
-    add_test(NAME test_service_catalog COMMAND test_service_catalog)
 endif()
 
 # The host and its command line client, for every system
@@ -150,6 +133,21 @@ if(MINGW)
     target_link_options(cis_server PRIVATE -static)
     target_link_options(cis_cli PRIVATE -static)
 endif()
+
+# Protocol tests, without windows. For Windows they are built with the desktop tests.
+set(PROTOCOL_TESTS test_cis_core test_wire test_cis_loopback test_service_catalog)
+enable_testing()
+foreach(test ${PROTOCOL_TESTS})
+    add_executable(${test} tests/${test}.cpp)
+    target_link_libraries(${test} PRIVATE cis_core)
+    add_test(NAME ${test} COMMAND ${test})
+    if(WIN32)
+        set_target_properties(${test} PROPERTIES EXCLUDE_FROM_ALL ON)
+    endif()
+    if(MINGW)
+        target_link_options(${test} PRIVATE -static)
+    endif()
+endforeach()
 
 # Optional interactive regression fixture. No original media required.
 if(WIN32)
@@ -174,5 +172,5 @@ if(WIN32)
         target_link_options(test_art_setup PRIVATE -static)
     endif()
     # What tools/check_desktop.sh runs
-    add_custom_target(desktop_tests DEPENDS test_wincim_preferences test_wincim_mail test_art_setup live_wincim)
+    add_custom_target(desktop_tests DEPENDS ${PROTOCOL_TESTS} test_wincim_preferences test_wincim_mail test_art_setup live_wincim)
 endif()

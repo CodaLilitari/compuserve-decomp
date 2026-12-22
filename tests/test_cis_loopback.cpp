@@ -508,7 +508,9 @@ void lasting_store() {
         }
         CHECK(store.remove("70000,1002", 3));
     }
+#ifndef _WIN32 // There the rights of the folder around it count.
     CHECK((fs::status(directory).permissions() & fs::perms::others_all) == fs::perms::none);
+#endif
     { std::ofstream(directory / "mail" / "70000_1002" / "00009.txt") << "garbage"; }
     std::this_thread::sleep_for(std::chrono::milliseconds(2100));
     cis::DosTimestamp before = cis::host_time();

@@ -46,7 +46,11 @@ void check(bool ok,int line) {
 
 const std::string body=std::string(340,'x')+"\r\nSecond line";
 void CALLBACK exercise(HWND,UINT,UINT_PTR,DWORD) {
+    // Windows shows a new dialog once no message waits, and this timer can be one. Its owner is disabled by then.
+    static int waited=0;
     HWND h=GetActiveWindow();
+    if ((!h || !IsWindowEnabled(h) || !IsWindowVisible(h)) && ++waited<100) return;
+    waited=0;
     CHECK(h!=nullptr);
     auto click=[h](int id) {
         HWND b=GetDlgItem(h,id);
@@ -178,8 +182,19 @@ void CALLBACK exercise(HWND,UINT,UINT_PTR,DWORD) {
     case 41: click(272); break;
     case 42: CHECK(PostMessageA(h,WM_CLOSE,0,0)); break; // The details
     case 43: click(IDYES); break;
-    case 44: { // The Windows dialog for saving
-        HWND name=GetDlgItem(h,0x47C)?GetDlgItem(h,0x47C):GetDlgItem(h,0x480);
+    case 44: { // The system's own window for saving. Its field for the name differs between versions of Windows.
+        HWND name=nullptr;
+        EnumChildWindows(h,[](HWND child,LPARAM found) CALLBACK -> BOOL {
+            char kind[40]{},parent[40]{};
+            GetClassNameA(child,kind,sizeof kind);
+            GetClassNameA(GetParent(child),parent,sizeof parent);
+            if (lstrcmpiA(kind,"Edit") || !IsWindowVisible(child) ||
+                (lstrcmpiA(parent,"ComboBox") && GetDlgCtrlID(child)!=0x480)) return TRUE;
+            *reinterpret_cast<HWND*>(found)=child;
+            return FALSE;
+        },reinterpret_cast<LPARAM>(&name));
+        static int building=0; // It appears before it is complete.
+        if ((!name || input(name).empty()) && ++building<100) { --step; return; }
         CHECK(name && input(name)=="cis test plan.gif");
         SetWindowTextA(name,saved.c_str());
         click(IDOK); break;

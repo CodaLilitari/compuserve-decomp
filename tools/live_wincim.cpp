@@ -6,8 +6,10 @@
 #include <commctrl.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <functional>
+#include <iterator>
 
 namespace {
 
@@ -71,26 +73,59 @@ void choose(HWND window, int index) {
     SendMessageA(window, WM_COMMAND, MAKEWPARAM(List, LBN_SELCHANGE), reinterpret_cast<LPARAM>(GetDlgItem(window, List)));
 }
 
-// Real key strokes, for whatever window has the focus
-void press(WORD key, WORD with = 0) {
-    INPUT in[4]{};
-    int n = 0;
-    auto add = [&](WORD k, bool up) {
-        in[n].type = INPUT_KEYBOARD;
-        in[n].ki.wVk = k;
-        in[n++].ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
-    };
-    if (with) add(with, false);
-    add(key, false);
-    add(key, true);
-    if (with) add(with, true);
-    SendInput(static_cast<UINT>(n), in, sizeof(INPUT));
-    Sleep(60);
+// Whether this check runs on the desktop that a person sees and types on
+bool on_screen() {
+    char mine[256]{}, theirs[256]{};
+    GetUserObjectInformationA(GetThreadDesktop(GetCurrentThreadId()), UOI_NAME, mine, sizeof(mine), nullptr);
+    HDESK input = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+    if (!input) return false;
+    GetUserObjectInformationA(input, UOI_NAME, theirs, sizeof(theirs), nullptr);
+    CloseDesktop(input);
+    return !std::strcmp(mine, theirs);
 }
-void type(const std::string& s) {
+// A key for the window that has the focus: a real one where a person could press it. On a hidden desktop real keys
+// would reach somebody else's window or none, so WinCIM gets the messages that a key makes.
+void press(HWND frame, WORD key, WORD with = 0) {
+    static const bool real = on_screen();
+    if (real) {
+        INPUT in[4]{};
+        int n = 0;
+        auto add = [&](WORD k, bool up) {
+            in[n].type = INPUT_KEYBOARD;
+            in[n].ki.wVk = k;
+            in[n++].ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+        };
+        if (with) add(with, false);
+        add(key, false);
+        add(key, true);
+        if (with) add(with, true);
+        SendInput(static_cast<UINT>(n), in, sizeof(INPUT));
+        Sleep(60);
+        return;
+    }
+    const DWORD thread = GetWindowThreadProcessId(frame, nullptr), self = GetCurrentThreadId();
+    GUITHREADINFO info{};
+    info.cbSize = sizeof(info);
+    HWND target = GetGUIThreadInfo(thread, &info) && info.hwndFocus ? info.hwndFocus : frame;
+    // Threads that share their input share the state of the keys, which a shortcut asks for.
+    AttachThreadInput(self, thread, TRUE);
+    BYTE keys[256]{}, before[256]{};
+    GetKeyboardState(before);
+    if (with) keys[with] = 0x80;
+    SetKeyboardState(keys);
+    const LPARAM scan = static_cast<LPARAM>(MapVirtualKeyA(key, MAPVK_VK_TO_VSC)) << 16;
+    PostMessageA(target, WM_KEYDOWN, key, 1 | scan);
+    PostMessageA(target, WM_KEYUP, key, 0xC0000001 | scan);
+    DWORD_PTR done = 0;
+    SendMessageTimeoutA(target, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 2000, &done);
+    Sleep(150);
+    SetKeyboardState(before);
+    AttachThreadInput(self, thread, FALSE);
+}
+void type(HWND frame, const std::string& s) {
     for (char c : s) {
         const SHORT k = VkKeyScanA(c);
-        press(LOBYTE(k), HIBYTE(k) & 1 ? VK_SHIFT : 0);
+        press(frame, LOBYTE(k), HIBYTE(k) & 1 ? VK_SHIFT : 0);
     }
 }
 
@@ -150,8 +185,34 @@ struct Desk {
             return false;
         }, 15000);
         if (!right) std::printf("  no message with \"%s\"\n", part.c_str());
-        if (w) SendMessageA(w, WM_COMMAND, answer, 0);
+        // Windows numbers the only button of its own notices like Cancel, Wine like OK.
+        if (w) SendMessageA(w, WM_COMMAND, static_cast<WPARAM>(GetDlgItem(w, answer) ? answer : IDCANCEL), 0);
         return right && await([&] { return !IsWindow(w); });
+    }
+    // Types a path into the system's own window for choosing a file. Its fields differ between versions of Windows.
+    bool pick(const std::string& title, const std::string& path) const {
+        HWND w = dialog(title), field = nullptr;
+        if (!w) return false;
+        await([&] {
+            EnumChildWindows(w, [](HWND child, LPARAM p) CALLBACK -> BOOL {
+                char cls[40]{}, parent[40]{};
+                GetClassNameA(child, cls, sizeof(cls));
+                GetClassNameA(GetParent(child), parent, sizeof(parent));
+                const bool name = !lstrcmpiA(cls, "Edit") && IsWindowVisible(child) &&
+                                  (!lstrcmpiA(parent, "ComboBox") || GetDlgCtrlID(child) == 1152);
+                if (name) *reinterpret_cast<HWND*>(p) = child;
+                return !name;
+            }, reinterpret_cast<LPARAM>(&field));
+            return field != nullptr;
+        });
+        if (!field) return false;
+        // The window appears before it is complete, and then fills in a name of its own.
+        for (int quiet = 0, tries = 0; quiet < 5 && tries < 100; ++tries, Sleep(100)) {
+            quiet = text(field) == path ? quiet + 1 : 0;
+            if (!quiet) SendMessageA(field, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(path.c_str()));
+        }
+        PostMessageA(GetDlgItem(w, IDOK), BM_CLICK, 0, 0);
+        return await([&] { return !IsWindow(w); }, 15000);
     }
     void menu(int command) const { PostMessageA(frame, WM_COMMAND, static_cast<WPARAM>(command), 0); }
     // Exactly one of Connect and Disconnect is active. Wine does not show menus to other programs.
@@ -255,10 +316,11 @@ void check() {
     password = desk.dialog("Connection");
     NEED(password && GetDlgItem(password, 101));
     SetForegroundWindow(password);
-    type("ann-secret"); // The field has the focus from the start.
-    CHECK(await([&] { return text(password, 101) == "ann-secret"; }));
+    type(password, "ann-secret"); // The field has the focus from the start.
+    // Windows does not show a password to other programs, only its length.
+    CHECK(await([&] { return SendDlgItemMessageA(password, 101, EM_LINELENGTH, 0, 0) == 10; }));
     shot("desktop-password");
-    press(VK_RETURN);
+    press(password, VK_RETURN);
     HWND queue = desk.dialog("Get New Mail");
     NEED(queue);
     CHECK(desk.pane(1) == "Connected" && desk.pane(2) == "70000,1001");
@@ -275,21 +337,29 @@ void check() {
     CHECK(has(text(read, 87), "Hi Ann,\r\n\r\nthe caf\xE9 on High Street?\r\n\r\nBen") && 
           has(text(read, 87), "[File: MAP.GIF, 3000 bytes") && has(text(read, 87), "How to get there"));
     shot("desktop-read");
+    char temporary[MAX_PATH]{};
+    GetTempPathA(MAX_PATH, temporary);
+    const std::string map = std::string(temporary) + "Map from Ben.gif";
+    DeleteFileA(map.c_str());
+    CHECK(click(read, 272) && desk.notice("From: 70000,1002 (Ben Carr)") && desk.notice("Save the file MAP.GIF", IDYES));
+    CHECK(desk.pick("Save the file of this message", map));
+    std::ifstream saved(map, std::ios::binary);
+    CHECK(std::string(std::istreambuf_iterator<char>(saved), {}) == first.parts[1].bytes);
+    saved.close();
+    DeleteFileA(map.c_str());
     CHECK(click(read, 228));
     HWND compose = desk.dialog("Create Mail");
     NEED(compose);
     CHECK(text(compose, Subject) == "Re: Lunch at noon?");
     enter(compose, Body, "Yes!\r\nSee you there.");
-    char temporary[MAX_PATH]{};
-    GetTempPathA(MAX_PATH, temporary);
     const std::string table = std::string(temporary) + "TABLE.GIF", content("GIF87a\0\r\n\xFF", 10);
     { std::ofstream(table, std::ios::binary) << content; }
     CHECK(click(compose, 272));
     HWND attach = desk.dialog("File Attachment");
     NEED(attach);
-    enter(attach, 219, table);
+    CHECK(click(attach, 218) && desk.pick("Attach a file", table));
+    CHECK(await([&] { return has(text(attach, 219), "TABLE.GIF"); }));
     enter(attach, 246, "Our table");
-    SendMessageA(attach, WM_COMMAND, MAKEWPARAM(219, EN_CHANGE), reinterpret_cast<LPARAM>(GetDlgItem(attach, 219)));
     CHECK(text(attach, 275) == "GIF");
     shot("desktop-attach");
     CHECK(click(attach, IDOK) && await([&] { return !IsWindow(attach); }));
@@ -429,13 +499,13 @@ void check() {
     desk.menu(Connect); // The password is still known.
     CHECK(await([&] { return desk.pane(1) == "Connected"; }, 15000));
     SetForegroundWindow(desk.frame);
-    press('D', VK_CONTROL);
+    press(desk.frame, 'D', VK_CONTROL);
     CHECK(await([&] { return desk.pane(1) == "Offline"; }));
     desk.menu(GetMail);
     queue = desk.dialog("Get New Mail");
     NEED(queue);
     SetForegroundWindow(queue);
-    press(VK_ESCAPE);
+    press(queue, VK_ESCAPE);
     CHECK(await([&] { return !IsWindow(queue); }));
 
     std::puts("the host closes down while Ann reads");

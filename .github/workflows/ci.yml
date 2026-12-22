@@ -55,3 +55,32 @@ jobs:
 
       - name: Dialogs, and WinCIM 2.0.1 signed on, under Wine
         run: tools/check_desktop.sh build-win32
+
+      - name: Keep the programs for the next job
+        uses: actions/upload-artifact@v4
+        with:
+          name: win32
+          path: |
+            build-win32/*.exe
+            build-win32/*.dll
+          retention-days: 1
+
+  # The same checks once more on Windows itself, with real keys on a visible desktop.
+  windows:
+    needs: desktop
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: win32
+          path: build-win32
+
+      - name: Protocol tests
+        shell: bash
+        run: for t in test_wire test_cis_core test_cis_loopback test_service_catalog; do "build-win32/$t.exe"; done
+
+      - name: Dialogs, and WinCIM 2.0.1 signed on, on Windows
+        shell: bash
+        run: tools/check_desktop.sh build-win32
