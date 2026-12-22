@@ -92,11 +92,11 @@ Building with Visual Studio or on a Mac is untested.
 | Command | What it proves |
 | --- | --- |
 | `ctest --test-dir build-host` | Packets, text, mail and local files byte by byte, and whole sessions with the host, including a conversation written down from WinCIM's code |
-| `tools/check_desktop.sh build-win32` | The dialogs, the host and the command line client for Windows, and WinCIM signed on to a host, all under Wine. Build the `desktop_tests` target first |
+| `tools/check_desktop.sh build-win32` | The dialogs, the host and the command line client for Windows, and WinCIM signed on to a host, under Wine. Build the `desktop_tests` target first |
 | `python3 tools/verify_reference.py` | Your copies of the seven original archives are unmodified |
 | `python3 tools/check_export_parity.py` | All 139 exports of the 15 libraries and `wcs2000.exe` match the originals |
 
-GitHub runs the first two on every change. The last two need [your own original archives](docs/REVERSE_ENGINEERING.md#unpacking-the-originals).
+GitHub runs the first two on every change, and the second one also on Windows itself. The last two need [your own original archives](docs/REVERSE_ENGINEERING.md#unpacking-the-originals).
 
 ## Clean-room rules
 

@@ -31,7 +31,7 @@ The offline samples run against a small server inside the program. Nothing leave
 | Send File, Address Book, Member Directory, InfoPlex | Not built. The commands are inactive or show samples |
 | Forums, CB, news, quotes, weather, Explore on a host | Not built. They always show the offline sample |
 
-**Passwords and mail travel unencrypted, as in 1995.** Everything was tested under Wine. Nobody has run the live client on Windows yet.
+**Passwords and mail travel unencrypted, as in 1995.** All of this was tested under Wine and [on Windows](GUI.md#windows-regression-results).
 
 ## Host and command line
 

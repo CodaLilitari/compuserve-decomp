@@ -32,7 +32,7 @@ cmake -S . -B build-win32 -GNinja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake 
 tools/check_desktop.sh build-win32         # The desktops, the host and the command line client under Wine
 ```
 
-GitHub repeats all of this and adds a build with memory checks. The script needs 32-bit Wine and Xvfb.
+GitHub repeats all of this, adds a build with memory checks, and runs the script on Windows itself, too. On Linux the script needs 32-bit Wine and Xvfb.
 
 - **Code that reads data from a host, a member or a file** belongs in `tests/fuzz_cis.cpp`, too. The second line of that file says how to build it.
 - **Checks in tests** use `CHECK` from `tests/check.h`. `assert()` disappears from optimized builds, together with the call inside it.

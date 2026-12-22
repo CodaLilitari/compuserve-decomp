@@ -189,7 +189,7 @@ A separate isolated Wine 10 run at 960 × 640 exercised all seven Services dialo
 
 ### WinCIM mail regression tests
 
-`tools/check_desktop.sh build-win32` runs all desktop tests under Wine on a private screen with a private profile. Build the `desktop_tests` target first. GitHub runs it on every change. For mail it has two parts:
+`tools/check_desktop.sh build-win32` runs all desktop tests. Build the `desktop_tests` target first. On Linux it uses Wine with a private screen and a private profile. In Git Bash on Windows it opens many windows and changes WinCIM's settings, so it starts only with `CI=true`. Use a virtual machine for that. GitHub runs it both ways on every change. For mail it has two parts:
 
 - **`test_wincim_mail.exe`** drives the real dialogs without a host: a long draft, recipients, a cancelled option change, release and expiration dates, attached files with difficult names, a new folder while filing, copy, move and auto-filing with an exception for one draft.
 - **`live_wincim.exe`** starts a host of its own and the real `wincim.exe`, and works in its windows as a user would: session settings, a wrong and a right password, reading and answering with a file, deleting, Connection Info, a recipient that nobody knows, search, cancelling a long transfer, Send/Receive All, Ctrl+D and Esc, a host that closes down, and a restart. It checks at the host what has arrived there.
@@ -210,7 +210,24 @@ Build the optional Win32 target `test_art_setup` and run `test_art_setup.exe` on
 
 ## Windows regression results
 
-**Signing on and mail on a host have not been tried on Windows yet.** What follows is from before they were added.
+### WinCIM on a host
+
+Checked on 22 December 2026 with built-in artwork.
+
+| | Windows 11 Pro, build 26300 | Windows Server 2025 at GitHub |
+| --- | --- | --- |
+| Desktop | Hidden, 1280 × 720, 96 DPI | The visible one |
+| Keys | Messages to the window | Real key presses |
+| `test_art_setup`, `test_wincim_mail`, `test_wincim_preferences` | Passed | Passed |
+| `live_wincim`, the whole session described above | Passed four times | Passed, now with every change |
+| `cis_server` and `cis_cli`, a letter with accents | Passed | Passed |
+| Accents typed into `cis_cli`, code pages 437, 850, 1252 and 65001 | Passed, and the password stays hidden | Not run |
+
+On Windows 11 pictures were taken of 13 windows of a session and of the main windows of all four programs. They showed one mistake, now corrected: Explore Services said "Tools _Events" instead of "Tools & Events". All texts fit their controls with the fonts of Windows.
+
+**Still open:** a visible screen with high DPI, a person with mouse and keyboard, and a running original beside it. The programs do not announce support for high DPI, so Windows draws them at 96 DPI and enlarges the picture.
+
+### Earlier tests without a host
 
 The MinGW-w64 x86 tests passed on isolated desktops in Windows 11 Pro build 26300 and Wine 10. Windows reported 96 logical DPI. Run the optional `test_art_setup` target's executable there to check the per-user dialog with simulated files. On Windows the original test binary returned error 740 before launch. Its new MinGW manifest requests the caller's existing privileges (`asInvoker`), and the test passed without elevation.
 
@@ -220,4 +237,4 @@ The WinCIM mail fixture created and reopened a draft, applied message options an
 
 Build and run `test_wincim_mail.exe` and `test_wincim_preferences.exe` in addition to the artwork test. The release-specific clients also passed the separate noninteractive artwork checks using matching local files.
 
-These checks drive controls with window messages. The gallery still shows Wine. A native visual comparison, physical keyboard and mouse tests, the system file picker and high DPI remain open.
+These checks drive controls with window messages. The gallery still shows Wine.
