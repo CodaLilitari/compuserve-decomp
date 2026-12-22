@@ -36,6 +36,13 @@ struct WGTbxState {
 
 static WGTbxState g_wgtbx;
 
+// JPEG and PNG pictures are recognized, but there is no decoder. Say so instead of reporting success.
+constexpr int kNotDecoded = 2;
+const char* codec_text(const void* pdb, const char* damaged, const char* missing) {
+    const int error = pdb ? static_cast<const CodecPDB*>(pdb)->last_error : 1;
+    return error == 0 ? "OK" : error == kNotDecoded ? missing : damaged;
+}
+
 } // namespace
 
 extern "C" {
@@ -101,12 +108,13 @@ int __stdcall cis_JPEGInitPDB(void* pdb, void* vid, uint32_t) {
 }
 int __stdcall cis_JPEGDecode(void* pdb, const uint8_t* data, uint32_t len) {
     auto* p = static_cast<CodecPDB*>(pdb);
-    if (!p || !data || len < 2 || data[0] != 0xFF || data[1] != 0xD8) { if (p) p->last_error = 1; return -1; }
-    p->stream.assign(data, data + len);
-    p->last_error = 0;
-    return 0;
+    if (!p) return -1;
+    p->last_error = !data || len < 2 || data[0] != 0xFF || data[1] != 0xD8 ? 1 : kNotDecoded;
+    return -1;
 }
-const char* __stdcall cis_JPEGGetErrorText(void* pdb) { return (pdb && static_cast<CodecPDB*>(pdb)->last_error == 0) ? "OK" : "JPEG error"; }
+const char* __stdcall cis_JPEGGetErrorText(void* pdb) {
+    return codec_text(pdb, "Not a JPEG picture", "This rebuild cannot decode JPEG pictures");
+}
 int __stdcall cis_JPEGGetErrorCode(void* pdb) { return pdb ? static_cast<CodecPDB*>(pdb)->last_error : -1; }
 void* __stdcall cis_JPEGCreatePDBExt(void* vid, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {
     return cis_JPEGCreatePDB(vid);
@@ -125,12 +133,13 @@ int __stdcall cis_PNGInitPDB(void* pdb, void* vid, uint32_t) {
 }
 int __stdcall cis_PNGDecode(void* pdb, const uint8_t* data, uint32_t len) {
     auto* p = static_cast<CodecPDB*>(pdb);
-    if (!p || !data || len < 8 || std::memcmp(data, "\x89PNG\r\n\x1a\n", 8) != 0) { if (p) p->last_error = 1; return -1; }
-    p->stream.assign(data, data + len);
-    p->last_error = 0;
-    return 0;
+    if (!p) return -1;
+    p->last_error = !data || len < 8 || std::memcmp(data, "\x89PNG\r\n\x1a\n", 8) != 0 ? 1 : kNotDecoded;
+    return -1;
 }
-const char* __stdcall cis_PNGGetErrorText(void* pdb) { return (pdb && static_cast<CodecPDB*>(pdb)->last_error == 0) ? "OK" : "PNG error"; }
+const char* __stdcall cis_PNGGetErrorText(void* pdb) {
+    return codec_text(pdb, "Not a PNG picture", "This rebuild cannot decode PNG pictures");
+}
 int __stdcall cis_PNGGetErrorCode(void* pdb) { return pdb ? static_cast<CodecPDB*>(pdb)->last_error : -1; }
 void* __stdcall cis_PNGGetVid(void* pdb) { return pdb ? static_cast<CodecPDB*>(pdb)->vid : nullptr; }
 
@@ -152,13 +161,13 @@ int __stdcall cis_VIDSetWindowSize(void* pdb, int w, int h, int, int) { return c
 int __stdcall cis_VIDGetVideoType() { return 1; }
 int __stdcall cis_VIDReadPalette(void* pdb, int start, int count, uint8_t* out) {
     auto* v = static_cast<VidPDB*>(pdb);
-    if (!v || !out || start < 0 || start + count > 256) return -1;
+    if (!v || !out || start < 0 || start > 256 || count < 0 || count > 256 - start) return -1;
     std::memcpy(out, v->palette + start * 3, static_cast<size_t>(count) * 3);
     return 0;
 }
 int __stdcall cis_VIDWritePalette(void* pdb, int start, int count, const uint8_t* in) {
     auto* v = static_cast<VidPDB*>(pdb);
-    if (!v || !in || start < 0 || start + count > 256) return -1;
+    if (!v || !in || start < 0 || start > 256 || count < 0 || count > 256 - start) return -1;
     std::memcpy(v->palette + start * 3, in, static_cast<size_t>(count) * 3);
     return 0;
 }
