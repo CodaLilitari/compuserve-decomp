@@ -195,7 +195,8 @@ void CALLBACK exercise(HWND,UINT,UINT_PTR,DWORD) {
         },reinterpret_cast<LPARAM>(&name));
         static int building=0; // It appears before it is complete.
         if ((!name || input(name).empty()) && ++building<100) { --step; return; }
-        CHECK(name && input(name)=="cis test plan.gif");
+        const auto offered=input(name); // Windows leaves out known endings unless its user wants to see them.
+        CHECK(offered=="cis test plan.gif" || offered=="cis test plan");
         SetWindowTextA(name,saved.c_str());
         click(IDOK); break;
     }
