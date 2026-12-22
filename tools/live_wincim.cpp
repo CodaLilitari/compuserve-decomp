@@ -209,7 +209,10 @@ struct Desk {
         // The window appears before it is complete, and then fills in a name of its own.
         for (int quiet = 0, tries = 0; quiet < 5 && tries < 100; ++tries, Sleep(100)) {
             quiet = text(field) == path ? quiet + 1 : 0;
-            if (!quiet) SendMessageA(field, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(path.c_str()));
+            if (quiet) continue;
+            // Like pasting it. Windows shows a text that is only set, but uses its own name.
+            SendMessageA(field, EM_SETSEL, 0, -1);
+            SendMessageA(field, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(path.c_str()));
         }
         PostMessageA(GetDlgItem(w, IDOK), BM_CLICK, 0, 0);
         return await([&] { return !IsWindow(w); }, 15000);

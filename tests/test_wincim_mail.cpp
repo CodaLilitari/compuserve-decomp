@@ -193,13 +193,15 @@ void CALLBACK exercise(HWND,UINT,UINT_PTR,DWORD) {
             *reinterpret_cast<HWND*>(found)=child;
             return FALSE;
         },reinterpret_cast<LPARAM>(&name));
-        // It appears before it is complete, and notices a new name a little later.
+        // It appears before it is complete.
         static int building=0,typed=0;
         if (!typed) {
             if ((!name || input(name).empty()) && ++building<100) { --step; return; }
             const auto offered=input(name); // Windows leaves out known endings unless its user wants to see them.
             CHECK(offered=="cis test plan.gif" || offered=="cis test plan");
-            SetWindowTextA(name,saved.c_str());
+            // Like pasting it. Windows shows a text that is only set, but saves under its own name.
+            SendMessageA(name,EM_SETSEL,0,-1);
+            SendMessageA(name,EM_REPLACESEL,TRUE,reinterpret_cast<LPARAM>(saved.c_str()));
         }
         if (++typed<6) { --step; return; }
         CHECK(input(name)==saved);
