@@ -1,15 +1,46 @@
-// Offline WinCIM 2.0.1 mail. All edits and cabinet operations affect this
-// process only. No send API, filesystem storage or original DLL is involved.
+// WinCIM 2.0.1 mail. Baskets and folders live in this process only and are not
+// written to disk. Sending goes through sendNow, which wincim_session.inc sets.
 namespace mail {
-constexpr int preferences=413;
+constexpr int preferences=413, sentNow=225;
 using Names=std::vector<std::string>;
+// What travels with a letter besides its text
+struct File {
+    std::string name, about;
+    uint8_t type=cis::mail::kBinary;
+    std::shared_ptr<const std::string> bytes; // Read when the file is attached
+};
 struct Letter {
     std::string subject, body, from, date;
     Names recipients;
     int importance=1, sensitivity=0;
     bool receipt=false, fixed=false, story=false;
+    std::optional<cis::DosDate> release, expires;
+    std::vector<File> files;
+    bool sample=false;     // Built in, not anybody's mail
+    uint16_t number=0;     // At the host
+    std::string id, reply; // The host's name for this letter, and for the one that it answers
 };
 using Letters=std::vector<Letter>;
+// True when the host has taken the letter. Null in the offline preview and in tests.
+bool (*sendNow)(HWND owner,const Letter& letter)=nullptr;
+bool stopped=false; // Somebody pressed Cancel while it was sending.
+// Sends from the front until something goes wrong. Returns how many are gone.
+size_t sendAll(HWND owner,Letters& letters) {
+    size_t sent=0;
+    for (stopped=false; !letters.empty() && !stopped && sendNow(owner,letters.front()); ++sent) letters.erase(letters.begin());
+    return sent;
+}
+
+std::string dateText(const cis::DosTimestamp& t) {
+    static constexpr const char* months[]={"???","Jan","Feb","Mar","Apr","May","Jun",
+                                          "Jul","Aug","Sep","Oct","Nov","Dec"};
+    const unsigned month=t.date.month;
+    char date[40]{};
+    std::snprintf(date,sizeof date,"%02d-%s-%02d  %02d:%02d%s",
+        t.date.day,months[month<=12?month:0],t.date.year%100,
+        t.hour%12?t.hour%12:12,t.minute,t.hour<12?"AM":"PM");
+    return date;
+}
 struct Folder { std::string name; Letters letters; };
 struct Mailbox {
     Letters incoming, drafts;
@@ -17,22 +48,17 @@ struct Mailbox {
     int autoFolder=-1;
     Mailbox() {
         for (auto& m:g_app.mail_msgs) {
-            const auto& t=m.timestamp;
-            char date[40]{};
-            static constexpr const char* months[]={"???","Jan","Feb","Mar","Apr","May","Jun",
-                                                  "Jul","Aug","Sep","Oct","Nov","Dec"};
-            const unsigned month=t.date.month;
-            std::snprintf(date,sizeof date,"%02d-%s-%02d  %02d:%02d%s",
-                t.date.day,months[month<=12?month:0],t.date.year%100,
-                t.hour%12?t.hour%12:12,t.minute,t.hour<12?"AM":"PM");
-            incoming.push_back({m.subject,m.body,m.from,date,{m.to}});
+            incoming.push_back({m.subject,m.body,m.from,dateText(m.timestamp),{m.to}});
+            incoming.back().sample=true;
         }
         for (const auto& name:g_app.cabinet_folders) {
             Folder f{name,{}};
             if (normalize(name)=="INBOX") f.letters=incoming;
             if (normalize(name)=="FORUMS")
-                for (const auto& post:g_app.forum_msgs)
+                for (const auto& post:g_app.forum_msgs) {
                     f.letters.push_back({post.subject,post.body,post.author,"",{"Forum"}});
+                    f.letters.back().sample=true;
+                }
             folders.push_back(std::move(f));
         }
     }
@@ -82,12 +108,61 @@ void addressSummary(HWND h,const Names& names) {
     text(h,217,std::to_string(names.size())+(names.size()==1?" recipient":" recipients"));
 }
 
+// Release and expiration dates are typed in the order that Windows is set to.
+struct DateOrder { int year, month, day; };
+DateOrder dateOrder() {
+    char order[4]{};
+    GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_IDATE,order,sizeof order);
+    if (order[0]=='1') return {2,1,0};
+    if (order[0]=='2') return {0,1,2};
+    return {2,0,1};
+}
+std::string showDate(const std::optional<cis::DosDate>& date) {
+    if (!date) return {};
+    const auto at=dateOrder();
+    int part[3]{};
+    part[at.year]=date->year;
+    part[at.month]=date->month;
+    part[at.day]=date->day;
+    char between[5]{}, out[40]{};
+    GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SDATE,between,sizeof between);
+    std::snprintf(out,sizeof out,"%d%s%d%s%d",part[0],between,part[1],between,part[2]);
+    return out;
+}
+// Nothing is a good answer too. As in the original, two digits of a year mean 1970 to 2069, but the
+// dates in a message begin with 1980.
+bool readDate(const std::string& typed,std::optional<cis::DosDate>& out) {
+    out.reset();
+    std::vector<int> parts;
+    bool inside=false;
+    for (char c:typed) {
+        const bool digit=c>='0' && c<='9';
+        if (digit && !inside) parts.push_back(0);
+        if (digit) parts.back()=std::min(parts.back()*10+c-'0',9999);
+        inside=digit;
+    }
+    if (parts.empty()) return typed.find_first_not_of(' ')==std::string::npos;
+    if (parts.size()!=3) return false;
+    const auto at=dateOrder();
+    SYSTEMTIME t{};
+    t.wYear=static_cast<WORD>(parts[at.year]+(parts[at.year]<70?2000:parts[at.year]<100?1900:0));
+    t.wMonth=static_cast<WORD>(parts[at.month]);
+    t.wDay=static_cast<WORD>(parts[at.day]);
+    FILETIME real{};
+    if (t.wYear<1980 || t.wYear>2107 || !SystemTimeToFileTime(&t,&real)) return false;
+    out=cis::DosDate{t.wYear,static_cast<uint8_t>(t.wMonth),static_cast<uint8_t>(t.wDay)};
+    return true;
+}
+
 constexpr const char* importance[]={"Low","Normal","High"};
 constexpr const char* sensitivity[]={"Normal","Personal","Private","Confidential"};
 INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg!=WM_INITDIALOG && msg!=WM_COMMAND) return FALSE;
     auto& letter=state<Letter>(h,msg,lp);
+    std::optional<cis::DosDate> release, expires;
     if (msg==WM_INITDIALOG) {
+        text(h,230,showDate(letter.release));
+        text(h,231,showDate(letter.expires));
         for (auto* item:importance) add(h,280,item,true);
         for (auto* item:sensitivity) add(h,244,item,true);
         SendDlgItemMessageA(h,280,CB_SETCURSEL,letter.importance,0);
@@ -95,9 +170,19 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         CheckDlgButton(h,241,letter.receipt?BST_CHECKED:BST_UNCHECKED);
         return TRUE;
     }
+    const bool dates=readDate(input(GetDlgItem(h,230)),release) & readDate(input(GetDlgItem(h,231)),expires);
     switch (LOWORD(wp)) {
-    case 3: info(h,"Importance, sensitivity and receipt are local message labels. No delivery or receipt is requested."); break;
+    case 3:
+        info(h,"The labels travel with the message and are shown to its readers. The host keeps the message back until "
+               "the release date and removes it on the expiration date. The host of this project does not send receipts.");
+        break;
+    case 230: case 231:
+        if (HIWORD(wp)==EN_CHANGE) enable(h,IDOK,dates);
+        break;
     case IDOK:
+        if (!dates) break;
+        letter.release=release;
+        letter.expires=expires;
         letter.importance=static_cast<int>(SendDlgItemMessageA(h,280,CB_GETCURSEL,0,0));
         letter.sensitivity=static_cast<int>(SendDlgItemMessageA(h,244,CB_GETCURSEL,0,0));
         letter.receipt=IsDlgButtonChecked(h,241)==BST_CHECKED;
@@ -108,6 +193,13 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     return TRUE;
 }
 
+// Everybody who wrote one of the letters in the In-Basket
+Names knownAddresses() {
+    Names out;
+    for (auto& letter:session().incoming)
+        if (std::find(out.begin(),out.end(),letter.from)==out.end()) out.push_back(letter.from);
+    return out;
+}
 void showRecipients(HWND h,const Names& rows) {
     SendDlgItemMessageA(h,99,LB_RESETCONTENT,0,0);
     for (auto& row:rows) add(h,99,row);
@@ -123,7 +215,7 @@ INT_PTR CALLBACK addressesProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         for (int id:{210,211}) SendDlgItemMessageA(h,id,EM_SETLIMITTEXT,80,0);
         for (const char* type:{"CompuServe","Internet"}) add(h,277,type,true);
         SendDlgItemMessageA(h,277,CB_SETCURSEL,0,0);
-        for (auto& m:g_app.mail_msgs) add(h,245,m.from);
+        for (auto& address:knownAddresses()) add(h,245,address);
         select(h,245,0);
         showRecipients(h,rows);
         SetFocus(GetDlgItem(h,211));
@@ -133,13 +225,14 @@ INT_PTR CALLBACK addressesProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     if (cmd==245 && HIWORD(wp)==LBN_DBLCLK) cmd=204;
     if (cmd==IDOK) cmd=208;
     switch (cmd) {
-    case 3: info(h,"Add a sample address or copy one from the local list. Nothing will be sent."); break;
+    case 3: info(h,"Enter a User ID such as 70000,1234, or copy an address of somebody who wrote to you."); break;
     case 204: case 205: case 208: {
         std::string value;
         if (cmd==204) {
             int i=selected(h,245);
-            if (i<0 || i>=int(g_app.mail_msgs.size())) return TRUE;
-            value=g_app.mail_msgs[i].from;
+            const auto known=knownAddresses();
+            if (i<0 || i>=int(known.size())) return TRUE;
+            value=known[i];
         } else {
             value=input(GetDlgItem(h,211));
             auto name=input(GetDlgItem(h,210));
@@ -331,10 +424,108 @@ INT_PTR CALLBACK preferencesProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     }
     case 3:
         info(h,"Auto-file copies a draft to this folder each time you choose Out-Basket. "
-               "You can clear Auto-file in Create Mail. Nothing is sent or retrieved. "
+               "You can clear Auto-file in Create Mail. The same happens to letters you send at once. "
                "This preference lasts until you close the preview.");
         break;
     case IDCANCEL: EndDialog(h,IDCANCEL); break;
+    default: return FALSE;
+    }
+    return TRUE;
+}
+
+constexpr struct { uint8_t type; const char* name; const char* ending; } fileTypes[]={
+    {cis::mail::kBinary,"Binary",nullptr},{cis::mail::kTextFile,"Text",".TXT"},{cis::mail::kGif,"GIF",".GIF"},
+    {cis::mail::kJpeg,"JPEG",".JPG"},{cis::mail::kPng,"PNG",".PNG"}};
+std::string fileSize(const File& f) { return std::to_string(f.bytes->size())+(f.bytes->size()==1?" byte":" bytes"); }
+
+bool pickFile(HWND h,char (&path)[MAX_PATH],bool save) {
+    OPENFILENAMEA ask{};
+    ask.lStructSize=sizeof ask;
+    ask.hwndOwner=h;
+    ask.lpstrFilter="All files\0*.*\0";
+    ask.lpstrFile=path;
+    ask.nMaxFile=MAX_PATH;
+    ask.lpstrTitle=save?"Save the file of this message":"Attach a file";
+    ask.Flags=OFN_EXPLORER|OFN_HIDEREADONLY|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
+    return (save?GetSaveFileNameA(&ask):GetOpenFileNameA(&ask))!=FALSE;
+}
+// The name comes from somebody else. It is a suggestion, and never leads to another directory.
+std::string safeName(const std::string& name) {
+    std::string out;
+    for (char c:name.substr(name.find_last_of("\\/:")+1))
+        out+=static_cast<unsigned char>(c)<0x20 || std::string("<>\"|?*").find(c)!=std::string::npos?'_':c;
+    out=out.substr(0,100);
+    while (!out.empty() && (out.back()=='.' || out.back()==' ')) out.pop_back();
+    return out.empty()?"FILE.BIN":out;
+}
+void saveFile(HWND h,const File& file) {
+    char path[MAX_PATH]{};
+    std::snprintf(path,sizeof path,"%s",safeName(file.name).c_str());
+    if (!pickFile(h,path,true)) return;
+    std::ofstream out(path,std::ios::binary|std::ios::trunc);
+    out.write(file.bytes->data(),static_cast<std::streamsize>(file.bytes->size()));
+    out.close();
+    if (!out) info(h,"The file could not be saved.");
+}
+
+// Null, after a message, when that does not work
+std::shared_ptr<const std::string> readFile(HWND h,const std::string& path) {
+    constexpr auto most=static_cast<std::streamoff>(cis::Store::kMaxItemSize);
+    std::ifstream in(path,std::ios::binary|std::ios::ate);
+    const std::streamoff size=in?std::streamoff(in.tellg()):-1;
+    std::string bytes(size>0 && size<=most?static_cast<size_t>(size):0,'\0');
+    in.seekg(0);
+    if (size<=most && size>=0 && in.read(bytes.data(),static_cast<std::streamsize>(bytes.size())))
+        return std::make_shared<const std::string>(std::move(bytes));
+    info(h,size>most?"A message can hold up to 4 MB.":"This file cannot be read.");
+    return nullptr;
+}
+
+INT_PTR CALLBACK attachProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
+    if (msg!=WM_INITDIALOG && msg!=WM_COMMAND) return FALSE;
+    auto& file=state<File>(h,msg,lp);
+    auto chooseType=[h](uint8_t type) {
+        for (int i=0;i<int(std::size(fileTypes));++i)
+            if (fileTypes[i].type==type) SendDlgItemMessageA(h,275,CB_SETCURSEL,i,0);
+    };
+    if (msg==WM_INITDIALOG) {
+        for (const auto& t:fileTypes) add(h,275,t.name,true);
+        SendDlgItemMessageA(h,219,EM_SETLIMITTEXT,MAX_PATH-1,0);
+        SendDlgItemMessageA(h,246,EM_SETLIMITTEXT,200,0);
+        text(h,219,file.name);
+        text(h,246,file.about);
+        chooseType(file.type);
+        for (int id:{int(IDOK),202}) enable(h,id,file.bytes!=nullptr);
+        return TRUE;
+    }
+    switch (LOWORD(wp)) {
+    case 218: {
+        char path[MAX_PATH]{};
+        if (pickFile(h,path,false)) text(h,219,path);
+        break;
+    }
+    case 219: {
+        if (HIWORD(wp)!=EN_CHANGE) break;
+        const auto typed=normalize(editValue(h,219));
+        enable(h,IDOK,!typed.empty());
+        for (const auto& t:fileTypes)
+            if (t.ending && typed.size()>4 && typed.compare(typed.size()-4,4,t.ending)==0) chooseType(t.type);
+        break;
+    }
+    case IDOK: {
+        const auto path=editValue(h,219);
+        if (!file.bytes || path!=file.name) {
+            auto bytes=readFile(h,path);
+            if (!bytes) { SetFocus(GetDlgItem(h,219)); break; }
+            file.bytes=std::move(bytes);
+            file.name=safeName(path);
+        }
+        file.about=editValue(h,246);
+        file.type=fileTypes[std::max<LRESULT>(0,SendDlgItemMessageA(h,275,CB_GETCURSEL,0,0))].type;
+        EndDialog(h,IDOK);
+        break;
+    }
+    case 202: case IDCANCEL: EndDialog(h,LOWORD(wp)); break;
     default: return FALSE;
     }
     return TRUE;
@@ -355,12 +546,23 @@ void readEdits(HWND h,Compose& c) {
     c.letter.subject=editValue(h,215);
     c.letter.body=editValue(h,c.bodyId());
 }
+// The two boxes without a name: something is attached, and some option is set.
+void showMarks(HWND h,const Letter& l) {
+    const bool options=l.importance!=1 || l.sensitivity || l.receipt || l.release || l.expires;
+    CheckDlgButton(h,273,l.files.empty()?BST_UNCHECKED:BST_CHECKED);
+    CheckDlgButton(h,410,options?BST_CHECKED:BST_UNCHECKED);
+}
+void autoFile(HWND h,const Letter& letter) {
+    if (session().autoFolder>=0 && IsDlgButtonChecked(h,252))
+        session().folders[session().autoFolder].letters.push_back(letter);
+}
 INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg!=WM_INITDIALOG && msg!=WM_COMMAND && msg!=WM_CLOSE) return FALSE;
     auto& c=state<Compose>(h,msg,lp);
     auto& letter=c.letter;
     if (msg==WM_INITDIALOG) {
-        SetWindowTextA(h,"Create Mail - local draft");
+        if (!sendNow) SetWindowTextA(h,"Create Mail - local draft");
+        enable(h,sentNow,sendNow!=nullptr);
         enable(h,252,session().autoFolder>=0);
         CheckDlgButton(h,252,session().autoFolder>=0?BST_CHECKED:BST_UNCHECKED);
         addressSummary(h,letter.recipients);
@@ -369,6 +571,7 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         text(h,215,letter.subject);
         letter.body=editLines(letter.body);
         showBody(h,c);
+        showMarks(h,letter);
 #if CIS_TARGET_ERA == 1995
         prefs::setFont(GetDlgItem(h,88),prefs::editFixed);
 #endif
@@ -405,7 +608,18 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     }
     case 216:
         if (dialog(h,"EMAILOPTIONS",optionsProc,letter)==IDOK) c.dirty=true;
+        showMarks(h,letter);
         break;
+    case 272: { // One file, as in the original
+        File file=letter.files.empty()?File{}:letter.files.front();
+        const auto result=dialog(h,"ATTACHFILEMSG",attachProc,file);
+        if (result==IDCANCEL) break;
+        letter.files.clear();
+        if (result==IDOK) letter.files.push_back(std::move(file));
+        c.dirty=true;
+        showMarks(h,letter);
+        break;
+    }
     case 218: {
         readEdits(h,c);
         CabinetState filing{&letter};
@@ -414,9 +628,18 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     }
     case IDOK:
         readEdits(h,c);
-        if (session().autoFolder>=0 && IsDlgButtonChecked(h,252))
-            session().folders[session().autoFolder].letters.push_back(letter);
+        autoFile(h,letter);
         EndDialog(h,IDOK); break;
+    case sentNow:
+        readEdits(h,c);
+        if (letter.recipients.empty()) {
+            info(h,"Choose somebody under Address first.");
+            SetFocus(GetDlgItem(h,232));
+        } else if (sendNow && sendNow(h,letter)) { // Otherwise the window stays, so nothing is lost.
+            autoFile(h,letter);
+            EndDialog(h,sentNow);
+        }
+        break;
     case IDCANCEL:
         if (!c.dirty || confirm(h,"Discard the changes to this local draft?")) EndDialog(h,IDCANCEL);
         break;
@@ -427,8 +650,10 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
 void compose(HWND owner,Letter letter,int draftIndex=-1) {
     Compose edit{std::move(letter)};
     edit.letter.from="Local user";
-    if (dialog(owner,"CREATEMAIL",composeProc,edit)!=IDOK) return;
+    const auto result=dialog(owner,"CREATEMAIL",composeProc,edit);
     auto& drafts=session().drafts;
+    if (result==sentNow && draftIndex>=0) drafts.erase(drafts.begin()+draftIndex);
+    if (result!=IDOK) return;
     if (draftIndex<0) drafts.push_back(std::move(edit.letter));
     else drafts[draftIndex]=std::move(edit.letter);
 }
@@ -447,13 +672,20 @@ INT_PTR CALLBACK readProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
             ShowWindow(GetDlgItem(h,87),SW_HIDE);
             ShowWindow(GetDlgItem(h,97),SW_SHOWNA);
         }
-        text(h,letter.fixed?97:87,editLines(letter.body));
+        std::string body=letter.body;
+        for (const auto& f:letter.files) {
+            body+="\n\n[File: "+f.name+", "+fileSize(f)+". More... saves it.]";
+            if (!f.about.empty()) body+="\n"+f.about;
+        }
+        text(h,letter.fixed?97:87,editLines(body));
 #if CIS_TARGET_ERA == 1995
         if (letter.fixed) prefs::setFont(GetDlgItem(h,97),prefs::editFixed);
 #endif
         text(h,280,importance[letter.importance]);
         text(h,244,sensitivity[letter.sensitivity]);
         CheckDlgButton(h,241,letter.receipt?BST_CHECKED:BST_UNCHECKED);
+        text(h,231,showDate(letter.expires));
+        if (!letter.expires) ShowWindow(GetDlgItem(h,101),SW_HIDE);
         if (view.folder>=0) text(h,IDOK,"F&older");
         return TRUE;
     }
@@ -462,6 +694,8 @@ INT_PTR CALLBACK readProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         std::string details="Subject: "+letter.subject+"\nFrom: "+letter.from;
         for (auto& recipient:letter.recipients) details+="\n"+recipient;
         info(h,details);
+        if (LOWORD(wp)==272) for (const auto& f:letter.files)
+            if (confirm(h,("Save the file "+f.name+" ("+fileSize(f)+") on this computer?").c_str())) saveFile(h,f);
         break;
     }
     case 233: info(h,letter.from); break;
@@ -474,8 +708,16 @@ INT_PTR CALLBACK readProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         Letter draft;
         bool reply=LOWORD(wp)==228;
         draft.subject=(reply?"Re: ":"Fw: ")+letter.subject;
-        if (reply) draft.recipients.push_back(letter.from);
-        else draft.body="From: "+letter.from+"\r\n\r\n"+letter.body;
+        if (reply) {
+            draft.recipients.push_back(letter.from);
+            draft.importance=letter.importance;
+            draft.sensitivity=letter.sensitivity;
+            draft.reply=letter.id;
+        } else {
+            draft.body="From: "+letter.from+"\r\n\r\n"+letter.body;
+            draft.files=letter.files;
+            draft.files.resize(std::min<size_t>(draft.files.size(),1));
+        }
         compose(h,std::move(draft));
         break;
     }
@@ -504,6 +746,7 @@ void refreshBasket(HWND h,int folder,int index) {
     }
     select(h,99,std::min(index,int(data.size())-1));
     for (int id:{IDOK,203}) enable(h,id,!data.empty());
+    if (folder==outgoing) for (int id:{208,209}) enable(h,id,sendNow && !data.empty());
 }
 INT_PTR CALLBACK basketProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg!=WM_INITDIALOG && msg!=WM_COMMAND) return FALSE;
@@ -515,16 +758,24 @@ INT_PTR CALLBACK basketProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
 #endif
         SendDlgItemMessageA(h,99,LB_SETTABSTOPS,1,reinterpret_cast<LPARAM>(&stop));
         if (folder>=0) SetWindowTextA(h,("Filing Cabinet - "+session().folders[folder].name).c_str());
-        if (folder==outgoing) SetWindowTextA(h,"Out-Basket - local drafts");
+        if (folder==outgoing && !sendNow) SetWindowTextA(h,"Out-Basket - local drafts");
         refreshBasket(h,folder,0);
         return TRUE;
     }
     int cmd=LOWORD(wp);
     if (cmd==99 && HIWORD(wp)==LBN_DBLCLK) cmd=IDOK;
     if (cmd==IDCANCEL) { EndDialog(h,IDCANCEL); return TRUE; }
-    if (cmd!=IDOK && cmd!=203) return FALSE;
+    const bool sending=folder==outgoing && sendNow && (cmd==208 || cmd==209);
+    if (cmd!=IDOK && cmd!=203 && !sending) return FALSE;
     int index=selected(h);
     if (index<0 || index>=int(entries(folder).size())) return TRUE;
+    if (sending) {
+        auto& drafts=session().drafts;
+        if (cmd==208) sendAll(h,drafts);
+        else if (sendNow(h,drafts[index])) drafts.erase(drafts.begin()+index);
+        refreshBasket(h,folder,index);
+        return TRUE;
+    }
     bool remove=false;
     if (cmd==203) remove=confirm(h,"Delete this item from the local list?");
     else if (folder==outgoing) compose(h,entries(folder)[index],index);

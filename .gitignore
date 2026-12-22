@@ -1,8 +1,8 @@
 # Proprietary reference binaries and extracted archival installers (NEVER commit!)
-reference/
+reference
 
 # Generated machine-specific analysis dumps (keep summary docs in docs/)
-analysis/
+analysis
 
 # Local build outputs
 build/

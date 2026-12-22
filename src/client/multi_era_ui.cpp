@@ -20,9 +20,16 @@
 #include "art_setup.h"
 #include "ribbon_art.h"
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 #include "cis_eras.h"
 #include "cis_protocols.h"
@@ -515,20 +522,13 @@ void run_live_loopback_session() {
         g_app.cabinet_folders = {"GENERAL", "INBOX", "FORUMS"};
     }
 
+    g_app.server.add_samples();
     if (!g_app.server.start("127.0.0.1", 0)) {
         g_app.status_bar = "Offline (failed to start localhost B+/HMI server)";
         return;
     }
     g_app.port = g_app.server.bound_port();
-    const char* esc =
-#if CIS_TARGET_ERA == 1985
-        cis::kEscIdVidtexAppleII;
-#elif CIS_TARGET_ERA == 1995
-        cis::kEscIdWinCim201;
-#else
-        cis::kEscIdCsi301Term;
-#endif
-    if (!g_app.client.connect_and_login("127.0.0.1", g_app.port, "70000,1234", "demo", esc)) {
+    if (!g_app.client.connect_and_login("127.0.0.1", g_app.port, "70000,1234", "demo")) {
         g_app.status_bar = "Login failed on localhost B+/HMI gateway";
         return;
     }
@@ -547,9 +547,7 @@ void run_live_loopback_session() {
         g_app.client.fap_read_body(fm.id, fm.body);
     }
     g_app.client.emp_list_mail(g_app.mail_msgs);
-    for (auto& mm : g_app.mail_msgs) {
-        g_app.client.emp_read_mail(mm.id, mm.body);
-    }
+    for (auto& mm : g_app.mail_msgs) g_app.client.emp_read_mail(mm);
     g_app.client.hmi_get_quotes({"HRB", "CSRV", "DEC"}, g_app.quotes);
     g_app.client.hmi_get_weather("CMH", g_app.weather_text);
     g_app.client.nsp_list_stories(g_app.news_stories);
@@ -806,7 +804,7 @@ void paint_wincim_1995(HDC hdc, const RECT& cr) {
     std::string cenc = "CONENCRYPT[0..11]: " + g_app.enc_demo_hex.substr(0, 24) + "  (64B Round-Trip OK)";
     draw_single(hdc, 18, ly, left_r - 30, 17, cenc, RGB(88, 92, 98), g_app.hFontSmall);
     draw_single(hdc, 18, ly + 19, left_r - 30, 17,
-                "Retail Verified: CABINET.DAT | FAVORITE.DAT (11) | QUOTES.DAT",
+                "cis_core reads CABINET.DAT | FAVORITE.DAT (11) | QUOTES.DAT",
                 RGB(14, 102, 52), g_app.hFontSmall);
 
     // Top-Right MDI Child: RetroComputing Forum (FAP CAP 0x03) + EasyPlex Mail + Exact 1:1 GIF87a Badge
@@ -905,11 +903,11 @@ void paint_csi301_1996(HDC hdc, const RECT& cr) {
     int fy = 307;
     for (const auto& fn : g_app.cabinet_folders) {
         draw_folder_glyph(hdc, 20, fy + 3);
-        draw_single(hdc, 42, fy, left_r - 52, 18, fn + "  (CABINET.DAT -- CIM KEYFILE)", RGB(20, 44, 78), g_app.hFontSmall);
+        draw_single(hdc, 42, fy, left_r - 52, 18, fn + "  (from FCF_*, in memory)", RGB(20, 44, 78), g_app.hFontSmall);
         fy += 20;
     }
-    draw_single(hdc, 20, fy + 2, left_r - 30, 17, "Retail CABINET.DAT format verified (CIM KEYFILE)",
-                RGB(14, 102, 52), g_app.hFontSmall);
+    draw_single(hdc, 20, fy + 2, left_r - 30, 17, "The library does not open CABINET.DAT yet.",
+                RGB(110, 70, 10), g_app.hFontSmall);
 
     // Left Sidebar Card 3: TERMIN.DLL RLE Stream Preview (EXACT 1:2 = 128x96 with line-preserving downsample!)
     draw_mdi_frame(hdc, 8, 400, left_r, H - 8, RGB(250, 252, 255), RGB(22, 78, 122), RGB(38, 112, 158),
@@ -1092,7 +1090,7 @@ LRESULT CALLBACK SignOnWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         };
         kv("ESC-I Terminal ID:", cis::kEscIdWinCim201, RGB(0, 64, 132));
         char esum[48];
-        std::snprintf(esum, sizeof(esum), "%u (CCTC230 seg20:048C)", cis::esci_checksum(cis::kEscIdWinCim201));
+        std::snprintf(esum, sizeof(esum), "%u (WINCIM.EXE 70:0217)", cis::esci_checksum(cis::kEscIdWinCim201));
         kv("ESC-I Checksum:", esum, RGB(14, 96, 50));
         kv("CONENCRYPT Key:", "\"F}G!m{6~c[u>:o]w+\"  (17-byte cycle)", RGB(40, 44, 52));
         kv("Encrypted [0..15]:", g_app.enc_demo_hex.substr(0, 32), RGB(112, 34, 88));
@@ -1485,12 +1483,11 @@ LRESULT CALLBACK CsiCabinetWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
         draw_sunken_box(hdc, 164, 38, W - 12, H - 44, RGB(248, 250, 254));
         int iy = 48;
         int iw = (W - 22) - 174;
-        iy = draw_wrapped(hdc, 174, iy, iw, H - 50, "Database: CABINET.DAT", RGB(14, 48, 108), g_app.hFontBold, 5);
-        iy = draw_wrapped(hdc, 174, iy, iw, H - 50, "Magic: CIM KEYFILE", RGB(32, 36, 44), g_app.hFontMonoS, 4);
-        iy = draw_wrapped(hdc, 174, iy, iw, H - 50, "Tree Node: 1024 bytes", RGB(32, 36, 44), g_app.hFontMonoS, 4);
-        std::string fcnt = "Folders: " + std::to_string(g_app.cabinet_folders.size()) + " live via FCF_*";
+        iy = draw_wrapped(hdc, 174, iy, iw, H - 50, "Folders of fcfold32.dll", RGB(14, 48, 108), g_app.hFontBold, 5);
+        iy = draw_wrapped(hdc, 174, iy, iw, H - 50, "In memory only", RGB(32, 36, 44), g_app.hFontMonoS, 4);
+        std::string fcnt = "Folders: " + std::to_string(g_app.cabinet_folders.size()) + " from FCF_*";
         iy = draw_wrapped(hdc, 174, iy, iw, H - 50, fcnt, RGB(32, 36, 44), g_app.hFontMonoS, 5);
-        draw_wrapped(hdc, 174, iy, iw, H - 50, "Retail Round-Trip: EXACT", RGB(12, 108, 48), g_app.hFontBold, 0);
+        draw_wrapped(hdc, 174, iy, iw, H - 50, "cis_core reads and writes CABINET.DAT. The library does not use it yet.", RGB(110, 70, 10), g_app.hFontSmall, 0);
 
         EndPaint(hwnd, &ps);
         return 0;
@@ -1506,7 +1503,7 @@ void launch_csi301_forums_windows(HINSTANCE hInst) {
     uint32_t new_id = 0;
     if (g_app.online && g_app.client.fap_post_message(
             "GIF & Graphics", "GIF87a LZW & VIDTEX RLE Preservation",
-            "Verified retail 0003121G.000 (424x276 GIF87a) and 1985 Apple II VIDTEX 256x192 RLE streams via gtbn240c.dll.",
+            "cis_core decodes the GIF87a pictures of WinCIM 2.0.1 and the 256x192 RLE pictures of VIDTEX.",
             new_id)) {
         g_app.forum_msgs.clear();
         g_app.client.fap_list_messages(g_app.forum_msgs);

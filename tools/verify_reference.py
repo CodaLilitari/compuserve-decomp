@@ -71,6 +71,8 @@ ARCHIVES = [
             os.path.join("cs-3.0.1", "FORMCB.DLL"),
             os.path.join("cs-3.0.1", "TERMIN.DLL"),
             os.path.join("cs-3.0.1", "K.EXE"),
+            os.path.join("wincim-2.5", "WINCIM.EXE"),
+            os.path.join("wincim-2.5", "CCT240C.DLL"),
         ],
     },
     {
@@ -78,9 +80,11 @@ ARCHIVES = [
         "era": "CompuServe 2.6 for Windows 3.1 Disk 1/4 (1998, Win16 NE Peak)",
         "sha1": "2f4fb3ba4259ec7a15b63bab8f1539fd183dacb0",
         "sha256": "4e0a83c96b3b1cdb0a1be0e94a3a291d8572e6fb6ea52b15e473abd122c4f9bf",
+        # WINCIM.EXE and CCT240C.DLL are on disks 2 to 4, which are not among these archives.
         "required": [
-            os.path.join("cs-2.6", "WINCIM.EXE"),
-            os.path.join("cs-2.6", "cct240c.dll"),
+            os.path.join("cs-2.6", "FC210.DLL"),
+            os.path.join("cs-2.6", "GOCSERVE.EXE"),
+            os.path.join("cs-2.6", "CIMICONS.DLL"),
         ],
     },
     {

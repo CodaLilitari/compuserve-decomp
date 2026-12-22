@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <cstddef>
 #include <string>
@@ -15,10 +16,13 @@ uint16_t esci_checksum(const std::string& id_string);
 std::string format_esci_response(const std::string& id_string);
 
 // ============================================================================
-// 2. PDP-10 / HMI SIXBIT Packed Text Codec (CCTC230.DLL seg28)
+// 2. HMI SIXBIT packed text (seg28 of CCTC230.DLL and CCT240C.DLL)
 // ============================================================================
-std::vector<uint8_t> sixbit_encode(const std::string& ascii);
-std::string sixbit_decode(const uint8_t* data, size_t len);
+// One string, up to its first NUL, followed by a zero symbol. The result says itself where it
+// ends. Without `latin1` only seven bits of a character survive, as in the original.
+std::vector<uint8_t> sixbit_encode(const std::string& text, bool latin1 = false);
+// Reads one string and tells how many bytes it took. False when the end is missing.
+bool sixbit_decode(const uint8_t* data, size_t len, std::string& text, size_t& used);
 
 // ============================================================================
 // 3. CompuServe B / Quick-B / B+ Transport Layer (CCTC230.DLL seg14/15/46)
@@ -29,6 +33,7 @@ constexpr uint8_t kBPlusDLE = 0x10;
 constexpr uint8_t kBPlusXON = 0x11;
 constexpr uint8_t kBPlusXOFF = 0x13;
 constexpr uint8_t kBPlusNAK = 0x15;
+constexpr uint8_t kBPlusRS  = 0x1E; // Follows every packet and every answer in mode 2
 
 enum class ChecksumMode : uint8_t {
     ClassicB8Bit   = 0, // seg15:0084, seed 0x0000
@@ -47,7 +52,7 @@ struct BPlusFrame {
 };
 
 std::vector<uint8_t> bplus_make_enq_response(uint8_t seq = 0, bool extended = true);
-std::vector<uint8_t> bplus_make_ack(uint8_t seq);
+std::vector<uint8_t> bplus_make_ack(uint8_t seq, ChecksumMode mode = ChecksumMode::Crc16CcittMsb);
 std::vector<uint8_t> bplus_encode_frame(const BPlusFrame& frame);
 bool bplus_decode_frame(const uint8_t* wire, size_t len, BPlusFrame& out, size_t* consumed = nullptr, ChecksumMode mode = ChecksumMode::Crc16CcittMsb);
 
@@ -68,21 +73,26 @@ namespace pti {
     constexpr uint8_t SUCCESS          = 0x01;
     constexpr uint8_t FAILURE          = 0x02;
     constexpr uint8_t TERMINATE        = 0x03;
-    constexpr uint8_t DATA             = 0x04;
-    constexpr uint8_t END_OF_DATA      = 0x05;
+    constexpr uint8_t DATA             = 0x04; // BYTE request, then a piece; nothing behind it is the end
+    constexpr uint8_t ABORT_DATA       = 0x05; // BYTE request: stop sending, or forget what was sent
+    constexpr uint8_t SHUTDOWN         = 0x06; // The host is about to end the session
     constexpr uint8_t TERMINATE_ABORT  = 0x07;
+    constexpr uint8_t CAP_VERSION      = 0x08; // BYTE cap; answered with 0x08 and BYTE version
+    constexpr uint8_t INVOKE           = 0x09; // The host goes on in another protocol, see cis_start.h
     constexpr uint8_t INVOKE_RESPONSE  = 0x0A;
-    constexpr uint8_t RESUME_PROTOCOL  = 0x0B;
+    constexpr uint8_t RESUME_PROTOCOL  = 0x0B; // Back to the protocol in the first byte; answered with SUCCESS
     constexpr uint8_t GET_QUOTES       = 0x0D;
-    constexpr uint8_t RESYNC           = 0x0F;
+    constexpr uint8_t RESYNC           = 0x0F; // Drop what is under way; everything before its SUCCESS is old
     constexpr uint8_t TEST             = 0x11;
     constexpr uint8_t GET_WEATHER      = 0x12;
     constexpr uint8_t GET_TICKERS      = 0x18;
     constexpr uint8_t MD_SEARCH        = 0x1A;
+    constexpr uint8_t NOTICE           = 0x1C; // From the host: BYTE kind, STRING for the user
     constexpr uint8_t PROMPT_RESPONSE  = 0x1E;
 
     // DAP (CAP 0x01)
     constexpr uint8_t DAP_GET_CONFIG       = 0x20;
+    constexpr uint8_t DAP_CONFIG_REPLY     = 0x21;
     constexpr uint8_t DAP_GET_PAGE         = 0x24;
     constexpr uint8_t DAP_GET_PAGE_REL     = 0x25;
     constexpr uint8_t DAP_GET_PAGE_COND    = 0x26;
@@ -91,14 +101,25 @@ namespace pti {
     constexpr uint8_t DAP_RECEIVE_FILE_OFF = 0x2F;
     constexpr uint8_t DAP_GET_EXPAND_MENU  = 0x34;
 
-    // EMP (CAP 0x02)
-    constexpr uint8_t EMP_GET_CONFIG       = 0x20;
-    constexpr uint8_t EMP_SEARCH_MSG       = 0x21;
-    constexpr uint8_t EMP_GET_MSG_HEADER   = 0x23;
-    constexpr uint8_t EMP_GET_CONFIRMATION = 0x25;
-    constexpr uint8_t EMP_READ_CONTENTS    = 0x27;
-    constexpr uint8_t EMP_SEND_MSG         = 0x29;
-    constexpr uint8_t EMP_READ_RECIPIENTS  = 0x2E;
+    // EMP (CAP 0x02). Requests, and below 0x20 the common answers; see cis_mail.h.
+    constexpr uint8_t EMP_GET_CONFIG         = 0x20;
+    constexpr uint8_t EMP_SEARCH_MSG         = 0x21;
+    constexpr uint8_t EMP_SEARCH_REPLY       = 0x22;
+    constexpr uint8_t EMP_GET_MSG_HEADER     = 0x23;
+    constexpr uint8_t EMP_HEADER_REPLY       = 0x24;
+    constexpr uint8_t EMP_GET_CONFIRMATION   = 0x25;
+    constexpr uint8_t EMP_CONFIRMATION_REPLY = 0x26;
+    constexpr uint8_t EMP_READ_CONTENTS      = 0x27;
+    constexpr uint8_t EMP_SEND_HEADER        = 0x28;
+    constexpr uint8_t EMP_SEND_CONTENTS      = 0x29;
+    constexpr uint8_t EMP_CONFIG_REPLY       = 0x2A;
+    constexpr uint8_t EMP_DISPOSITION        = 0x2B;
+    constexpr uint8_t EMP_DISPOSITION_REPLY  = 0x2C;
+    constexpr uint8_t EMP_SEND_REPLY         = 0x2D;
+    constexpr uint8_t EMP_READ_RECIPIENTS    = 0x2E;
+    constexpr uint8_t EMP_RECIPIENTS_REPLY   = 0x2F;
+    constexpr uint8_t EMP_SEND_RECIPIENTS    = 0x30;
+    constexpr uint8_t EMP_RECEIVE_CONTENTS   = 0x31;
 
     // FAP (CAP 0x03)
     constexpr uint8_t FAP_READ_CONFIG      = 0x20;
@@ -146,9 +167,16 @@ struct DosTimestamp {
     uint8_t second = 0;   // 0..59 (2-second resolution)
 };
 
+// How strings travel. The terminal says which one it wants when the protocol starts.
+enum class HmiText : uint8_t {
+    ZeroEnded,    // the bytes, then a zero
+    Sixbit,       // packed, seven-bit characters
+    SixbitLatin1, // packed, eight-bit characters
+};
+
 class HmiPacketWriter {
 public:
-    HmiPacketWriter(uint8_t cap_id, uint8_t pti_code);
+    HmiPacketWriter(uint8_t cap_id, uint8_t pti_code, HmiText text = HmiText::ZeroEnded);
     void put_byte(uint8_t v);
     void put_word(uint16_t v);
     void put_long(uint32_t v);
@@ -156,16 +184,17 @@ public:
     void put_count24(uint32_t v);
     void put_date(const DosDate& d);
     void put_timestamp4(const DosTimestamp& ts);
-    void put_string(const std::string& s);
+    void put_string(const std::string& s); // Up to the first NUL
     void put_bytes(const uint8_t* data, size_t len);
     const std::vector<uint8_t>& bytes() const { return buf_; }
 private:
     std::vector<uint8_t> buf_;
+    HmiText text_;
 };
 
 class HmiPacketReader {
 public:
-    HmiPacketReader(const uint8_t* data, size_t len);
+    HmiPacketReader(const uint8_t* data, size_t len, HmiText text = HmiText::ZeroEnded);
     bool valid() const { return valid_; }
     uint8_t cap_id() const { return cap_id_; }
     uint8_t pti() const { return pti_; }
@@ -186,6 +215,7 @@ private:
     uint8_t cap_id_ = 0;
     uint8_t pti_ = 0;
     bool valid_ = false;
+    HmiText text_;
 };
 
 // ============================================================================
@@ -209,8 +239,9 @@ std::vector<uint8_t> gif_encode_indexed(int width, int height, const uint8_t* in
 // 6. Local WinCIM Binary Formats (CABINET.DAT, FAVORITE.DAT, QUOTES.DAT)
 // ============================================================================
 struct CabinetFolder {
-    std::string name;     // up to 10 chars + NUL
+    std::string name;     // up to 10 chars + NUL; empty in a deleted record
     std::string dir_name; // up to 10 chars + NUL
+    std::array<uint8_t, 8> reserved{};
 };
 
 struct CabinetFile {

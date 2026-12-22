@@ -1,11 +1,22 @@
-# Reverse Engineering Receipts & Binary Verification
+# Evidence from the original programs
 
-This document records exact virtual addresses, NE segment:offset coordinates, disassembly findings, and unpacking procedures used to verify every protocol constant and rebuilt DLL export in `compuserve-decomp`.
+Where the statements about protocols, dialogs and libraries come from, and how to look for yourself. Offsets in files are absolute. `23:039C` is segment 23, offset 039Ch of a 16-bit program. `0x00401000` is an address in a 32-bit one.
 
-## 1. Archive Unpacking Tooling
-- **Apple II ProDOS (`Vidtex_Copy.dsk`):** Standard `.do` 16-sector DOS-order interleave (`[0,14,13,12,11,10,9,8,7,6,5,4,3,2,1,15]`), ProDOS Volume Directory at block 2 (`/VIDTEX`, 28 files, `VIDTEX.II` 26,447 B @ `$4000`).
-- **InstallShield v2 (`65 5D 13 8C 08 01 03 00`, WinCIM 1.4) & v3 (`13 5D 65 8C 3A 01 02 00`, WinCIM 2.0.1 / CS 2.6 / CS 3.0.1 / NetLauncher):** Unpacked cleanly via `tools/unpack_ishield.py` + `libdynamite` (PKWARE DCL explode).
-- **Wise Installation Wizard (`SetupCS2000.exe`):** Inner 32-bit Wise stub starts at file offset `0x1280`; overlay begins at `+0x3A00`; Wise script is raw-deflate stream #1 at `ov+0x0013BC` (84,974 B decompressed); payload base calibrates to `ov+0x1A8E5`, yielding 262 CRC32-verified PE files.
+## Unpacking the originals
+
+You need your own copies. The [release table](ERAS_EVOLUTION.md) has the names, sizes and fingerprints of the seven archives. Put them into `reference/downloads/` and run:
+
+```bash
+sudo apt-get install -y p7zip-full libdynamite0
+python3 tools/unpack_reference.py       # Everything into reference/extracted/unpacked/
+python3 tools/verify_reference.py       # Seven fingerprints
+```
+
+Git ignores `reference/`. The tools read the archives as data, never run anything from them, and never write outside the folder. How each kind is packed:
+
+- **Apple II disk (`Vidtex_Copy.dsk`):** sectors in DOS order, `[0,14,13,12,11,10,9,8,7,6,5,4,3,2,1,15]`. ProDOS volume `/VIDTEX` with 28 files. `VIDTEX.II` has 26,447 bytes and loads at `$4000`.
+- **InstallShield 2 and 3:** the archives begin with `65 5D 13 8C 08 01 03 00` (WinCIM 1.4) or `13 5D 65 8C 3A 01 02 00` (the others). Members are packed with PKWARE's "implode", which `libdynamite` reads.
+- **Wise (`SetupCS2000.exe`):** the inner program begins at `0x1280`, the data `0x3A00` behind it. The script is the first deflated stream at `0x13BC` of the data. It names offset, size and CRC-32 of 499 entries. They give 497 different files, 287 of them 32-bit programs and libraries.
 
 ## Local WinCIM 2.0.1 artwork
 
@@ -62,9 +73,52 @@ The matching English unpacked WINCIM.EXE listed [above](#local-wincim-201-artwor
 | RECIPIENTLIST | `0x114C40` | 320 × 134 | TO/CC/BC 212–214, address book 245 and recipient list 99 |
 | EMAILOPTIONS | `0x1153E0` | 228 × 88 | Importance 280, sensitivity 244, receipt 241 and date fields 230/231 |
 
-String tables 22 and 32 supply Low, Normal, High and the sensitivity labels. The two body fields share a rectangle. One has a horizontal scrollbar. The draft switch and reader use that distinction. The resources do not establish the runtime focus sequence, initialization, filing semantics or host delivery behavior.
+String tables 22 and 32 supply Low, Normal, High and the sensitivity labels. The two body fields share a rectangle. One has a horizontal scrollbar. The draft switch and reader use that distinction. The resources do not establish the runtime focus sequence, initialization or filing semantics.
 
-The original templates specify 8-point Helv. The rebuild uses 8-point MS Sans Serif, centered modal windows, standard list boxes, local captions and sample data. The cabinet's list is inset to avoid clipping the bottom edge. The folder reader changes the return label and mnemonic so Alt+F still opens File It. Address details use a plain information box. Native Win16 custom drawing, small indicator controls, host-only fields and long-term storage remain open.
+The original templates specify 8-point Helv. The rebuild uses 8-point MS Sans Serif, centered modal windows, standard list boxes, local captions and sample data. The cabinet's list is inset to avoid clipping the bottom edge. The folder reader changes the return label and mnemonic so Alt+F still opens File It. Address details use a plain information box. Native Win16 custom drawing and long-term storage remain open.
+
+The mail windows were later followed into the code. [Sessions](#wincim-201-sessions) lists the functions.
+
+## WinCIM 2.0.1 sessions
+
+The same English WINCIM.EXE. **It does not use `CCTC230.DLL`.** Only the dialer `CID.EXE` does. WINCIM.EXE has its own code for packets and messages in segments 87 to 98, so what it says counts, and not what the library of the same disk says. The two agree in most layouts.
+
+| Dialog | Offset | Size | Opened by | Remarks |
+| --- | --- | --- | --- | --- |
+| COMMBOX | `0x116160` | 295 × 121 | 71:0000 | Session settings, 32 controls |
+| WINSOCKDLG | `0x116800` | 176 × 92 | 71:0068 | Host name 410, address 411, timeout 412 |
+| PASSWORDBOX | `0x112740` | 182 × 44 | 12:148A | Password 101 |
+| CONNECTBOX | `0x117420` | 160 × 43 | 13:0000 | One line of text 102 and Cancel |
+| CONNECTIONDLG | `0x1127E0` | 172 × 172 | 41:1A1D | Values from `[Access_Info]` in `WINCIM.INI`, read at 11:0D9E and written at 11:179D |
+| GETMAIL | `0x114700` | 292 × 131 | 23:0000 | List 99, subject 261, Get, Get All 201, Delete 202, Undelete 203 |
+| SEARCHMAIL | `0x1151C0` | 245 × 80 | 23:039C | From 98, Subject 215, importance 280, sensitivity 244, dates 226 and 239 |
+| MAILTRANSMIT | `0x115140` | 172 × 62 | 26:0910 | Three lines of text and Cancel |
+| SENDRCVALL | `0x115340` | 157 × 48 | 23:1A3F | Disconnect when Done 105 |
+| ATTACHFILEMSG | `0x115040` | 304 × 79 | 21:0F9B | File 218 and 219, type 275, description 246, Remove 202 |
+
+| What | Where | Finding |
+| --- | --- | --- |
+| TCP port | 84:0638 | 4144, unless `IPInboundPort` in the settings (read at 11:0256) is not zero. `CCT240C.DLL` has the same at `seg42:08EF` |
+| Answers to `ESC I` and `ESC [ >` | 12:16D5 | Identification with its sum, the list of protocols, the settings for HMI |
+| Start of a protocol | 87:07EF | Six-bit text with Latin-1, level 4 |
+| `+` packet | 97:0560 | `2B 02 02 08 01 01 01 14 00 D4 00 00 00 00 00 02 00 01` |
+| Fields of a message | 93:05AC to 93:0F5F | `tools/hmi_calls.py` has a name for each function |
+| Hello and welcome, GO | 88:09BA, 88:0D06 | `01 20` and `01 21`, `01 24` |
+| Mail begins and ends | 87:0D93, 87:0DD8 | `02 0A 04`, `01 0B` |
+| After Cancel | 87:0E95 | Sends RESYNC and drops everything before its SUCCESS |
+| Mail settings, list | 89:0928, 89:0A48 | `20`, `21` |
+| Header with more recipients | 89:0D2B | `23`, and `2E` once for each of the two lists |
+| Contents, piece by piece and at once | 89:15A8, 89:1D46 | `27`, `31` |
+| New message, contents | 89:1611, 89:19B7 | `28` and `30`, `29` and DATA in pieces of 508 bytes |
+| Did it arrive? | 89:1B14 | `25`. The function is there, and nobody calls it |
+| Delete | 89:1BE2 | `2B` |
+| Dates of a search | 23:039C | Year minus 1900 with `%2.2d`, so 2026 becomes `126` |
+| Reformattable text | 61:0B15, 80:1BE6 | `@b`, `@l`, `@@` |
+| Script of a sign-on | `CSERVE.SCR` | Prompts and answers, the `? LOG` codes, one repetition |
+
+[PROTOCOLS.md](PROTOCOLS.md) has the layouts. `tests/test_wire.cpp` compares the messages of `cis_core` with the bytes that these functions produce, and `tests/test_cis_loopback.cpp` plays a whole conversation in WinCIM's words against `cis_server`. **Both were written down by reading the code. No original program has run against this host.**
+
+The Win32 templates in [wincim_session.rc](../src/client/wincim_session.rc) and [wincim_mail.rc](../src/client/wincim_mail.rc) repeat the measurements. Wording of messages, focus and the texts in the progress windows are choices of this project where no string of the original was found.
 
 ## WinCIM 2.0.1 preferences and terminal
 
@@ -127,9 +181,11 @@ The original PE resource directories identify these images. The reader accepts o
 
 For the four bitmap entries the first pixel follows the 40-byte header and 256 four-byte palette entries. The splash duration in the reconstruction is an approximation.
 
-## 2. Exact Binary Receipts
+## Libraries and small programs
 
-| Finding | Retail Binary | Exact Location | Verified Detail |
+`CCTC230.DLL` belongs to the dialer of WinCIM 2.0.1, `CCT240C.DLL` to WinCIM 2.5 on the CD of CompuServe 3.0.1, `cctn240c.dll` to CompuServe 3.0.1 itself. They export their functions by name: 449, 741 and 663.
+
+| Finding | Original | Where | Detail |
 |---|---|---|---|
 | VIDTEX v4.1 ESC-I ID | `VIDTEX.II` (1985) | `$49FD` (file `+0x09FD`) | `#AP2C4.1,XX,SS7G,CC,XX,GH,GM,PB,DT,CB` |
 | VIDTEX v4.1 Banner | `VIDTEX.II` (1985) | `$975C` | `CompuServe VIDTEX V4.1 02/25/85` |
@@ -138,27 +194,31 @@ For the four bitmap entries the first pixel follows the 40-byte header and 256 f
 | `CONENCRYPT` / `CONDECRYPT` | `CCTC230.DLL` (2.0.1) | `seg20:0692`, `0700`, `0784` | 24-byte block XOR `(key[i%17] \| 0x80)` -> `"%2.2X"` |
 | `CONENCRYPT` 17-byte Key | `CCTC230.DLL` / `cctn240c.dll` | `DS:0x0B1A` / `0x4DD78` | `"F}G!m{6~c[u>:o]w+"` (identical Win16 & Win32) |
 | ESC-I Checksum Format | `CCTC230.DLL` (2.0.1) | `seg20:048C`, `DS:0x0B04` | Unsigned 16-bit byte sum formatted with `"%u\r"` |
-| HMI Logon Switch | `CCTC230.DLL` / `cctn240c.dll` | `DS:0x0A28` / `0x4DB3C` | `";HMI*PC3"` |
+| HMI Logon Switch | `CCTC230.DLL` / `cctn240c.dll` | `DS:0x0A28` / `0x4DB3C` | `";HMI*PC3"`. The script of WinCIM 2.0.1 sends `;HMI*PC3/INT:60` |
 | Winsock Gateway Host | `CCTC230.DLL` / `cctn240c.dll` | `DS:0x10B8` / `0x4E748` | `"Gateway.CompuServe.com"`, default timeout `0x14` (20s) |
 | B+ `ENQ` Response | `CCTC230.DLL` (2.0.1) | `seg15:0AF6` (`BPSEENENQ`) | Sends `0x10 0x2B 0x2B 0x10 ('0'+seq)` |
-| B+ Sequence & Window | `CCTC230.DLL` (2.0.1) | `seg15:0D8E`, `seg15:0DE3` | `seq = (seq + 1) % 10`, 5-slot ring window |
+| B+ Settings | `CCTC230.DLL`, `CCT240C.DLL` | `seg15:0664` (`BPINITPDB`), `seg14:0000` (`BPPLUSRESPOND`) | Windows of 1 in 1995 and of 4 later, never more than 5. The smaller value of both sides counts |
+| B+ Sequence & Window | `CCTC230.DLL` (2.0.1) | `seg15:0D8E`, `seg15:0DE3` | `seq = (seq + 1) % 10`, 5 places for packets on their way |
 | B+ 8-bit Checksum | `CCTC230.DLL` (2.0.1) | `seg15:0084`, `DS:0x18E8` | Mode 0, `seed = 0x0000`, rotate-left-with-carry + add-with-carry |
 | B+ CRC-16-CCITT (MSB) | `CCTC230.DLL` (2.0.1) | `seg15:0106`, `seg46:0044` | Mode 1, `seed = 0xFFFF`, poly `0x1021` (`0000, 1021, 2042...`) |
-| B+ CRC-16-CCITT (Refl) | `CCTC230.DLL` (2.0.1) | `seg15:0184`, `seg46:0244` | Mode 2, `seed = 0xFFFF`, poly `0x8408` (`0000, 1189, 2312...`) |
+| B+ CRC-16-CCITT (Refl) | `CCTC230.DLL` (2.0.1) | `seg15:0184`, `seg46:0244` | Mode 2, `seed = 0xFFFF`, poly `0x8408` (`0000, 1189, 2312...`), complemented, low byte first, RS behind each packet |
 | HMI Packet Header | `CCTC230.DLL` (2.0.1) | `seg27:00CA` (`HMIINITPACKET`) | `buf[0] = cap_id`, `buf[1] = pti`, `len = 2` |
 | HMI `XCOUNT` Varint | `CCTC230.DLL` (2.0.1) | `seg27:01B0`, `seg27:0A40` | 1B if `<0x80`, else `(v&0x7F)\|0x80`, `v>>7` |
 | HMI `COUNT24` | `CCTC230.DLL` (2.0.1) | `seg27:01F8`, `seg27:0A88` | 3-byte unsigned LE integer |
 | HMI `DATE` / `TIMESTAMP4` | `CCTC230.DLL` (2.0.1) | `seg27:0386`, `seg27:0326` | DOS packed bitfields `(y<<9)\|(m<<5)\|d` and `(h<<11)\|(m<<5)\|s2` |
-| HMI `SIXBIT` Codec | `CCTC230.DLL` (2.0.1) | `seg28:0000`, `031E`, `06F8` | 24-bit 4-char LSB packing (`c-0x20`), escapes `\ # ^ $ %` |
-| HMI CAP/PTI Table | `CCT240C.DLL` (CS 2.6) | 164 calls across `seg26..54` | `DAP=1`, `EMP=2`, `FAP=3`, `NSP=6`, `DPP=10`, `RTC=parent` |
+| HMI `SIXBIT` Codec | `CCTC230.DLL` (2.0.1) | `seg28:0000`, `031E`, `06F8` | Four symbols (`c-0x20`) in 24 bits, the first one lowest, and `\ # ^ $ %` with special meanings. Symbol zero ends the string |
+| HMI protocols and types | `CCT240C.DLL` (WinCIM 2.5) | 164 calls across `seg26..54` | `DAP=1`, `EMP=2`, `FAP=3`, `NSP=6`, `DPP=10`, `RTC=parent` |
 | CSi 3.0 Terminal ID | `TERMIN.DLL` (CS 3.0.1) | `.rdata`/`.data` | `#IBXVIS1,PB,DT,CA,GF` |
 | CSi 3.0 News Fixer | `K.EXE` (CS 3.0.1) | `0x00401000` + `.data` | Cleans `software\classes\news\shell\open\command` (`url.dll`) |
 | CS 2000 Launcher | `cs.exe` (CS 2000 v5.0) | `0x00401000..0x004011F4` | Mutex `_AOLStart_AppMutex`, `[WCS2000] ClearRun`, launches `wcs2000.exe` |
 | CS 2000 Main Exports | `wcs2000.exe` (v5.0) | PE Export Table (`4` exports) | `AolMDIClientProc`, `AolMDIFrameProc`, `FrameToolbarProc`, `ToolMsgHandler` |
 
-## 3. Automated Verification Commands
-```bash
-python3 tools/verify_reference.py       # Hash-checks all 7 retail baselines
-python3 tools/cis_inspect.py <path>     # Inspects ProDOS .dsk, Win16 NE, and Win32 PE
-python3 tools/check_export_parity.py    # Audits 139/139 exact PE exports across 16 Win32 binaries
-```
+## Tools
+
+| Command | What it does |
+| --- | --- |
+| `python3 tools/unpack_reference.py` | Unpacks all seven archives |
+| `python3 tools/verify_reference.py` | Compares their fingerprints |
+| `python3 tools/check_export_parity.py` | Compares all 139 exports of the rebuilt libraries and `wcs2000.exe` with the originals |
+| `python3 tools/cis_inspect.py FILE` | Shows what is in an Apple II disk, a 16-bit or a 32-bit program |
+| `python3 tools/hmi_calls.py WINCIM.EXE 2` | Shows how the original builds and reads the messages of a protocol, field by field. 2 is mail, 3 forums, 6 news. Needs `pip install capstone` |

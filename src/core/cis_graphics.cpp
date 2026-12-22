@@ -88,6 +88,9 @@ bool rle_decode(const uint8_t* data, size_t len, ImageRGBA& out) {
 // ============================================================================
 // 2. CompuServe GIF87a / GIF89a Clean-Room LZW Decoder & Encoder
 // ============================================================================
+// A header can name 65535 by 65535 pixels in 13 bytes. No picture of these programs comes near this.
+static constexpr size_t kMaxPixels = size_t{1} << 24;
+
 bool gif_decode(const uint8_t* data, size_t len, ImageRGBA& out) {
     if (!data || len < 14) return false;
     if (std::memcmp(data, "GIF87a", 6) != 0 && std::memcmp(data, "GIF89a", 6) != 0) return false;
@@ -95,7 +98,7 @@ bool gif_decode(const uint8_t* data, size_t len, ImageRGBA& out) {
     uint16_t screen_w = static_cast<uint16_t>(data[6] | (data[7] << 8));
     uint16_t screen_h = static_cast<uint16_t>(data[8] | (data[9] << 8));
     uint8_t packed = data[10];
-    if (screen_w == 0 || screen_h == 0) return false;
+    if (screen_w == 0 || screen_h == 0 || size_t{screen_w} * screen_h > kMaxPixels) return false;
 
     size_t pos = 13;
     std::vector<uint8_t> gct(256 * 3, 0);
@@ -138,13 +141,14 @@ bool gif_decode(const uint8_t* data, size_t len, ImageRGBA& out) {
         uint8_t ipacked = data[pos + 8];
         pos += 9;
 
-        const uint8_t* pal = gct.data();
-        std::vector<uint8_t> lct;
+        if (size_t{iw} * ih > kMaxPixels) return false;
+        // Always 256 colors, because the picture may name one that a short table does not have.
+        std::vector<uint8_t> pal = gct;
         if (ipacked & 0x80u) {
             size_t lct_cnt = 1u << ((ipacked & 0x07u) + 1u);
             if (pos + lct_cnt * 3 > len) return false;
-            lct.assign(data + pos, data + pos + lct_cnt * 3);
-            pal = lct.data();
+            pal.assign(256 * 3, 0);
+            std::copy(data + pos, data + pos + lct_cnt * 3, pal.begin());
             pos += lct_cnt * 3;
         }
 
@@ -170,15 +174,14 @@ bool gif_decode(const uint8_t* data, size_t len, ImageRGBA& out) {
 
         uint16_t prefix[4096] = {};
         uint8_t suffix[4096] = {};
-        uint8_t stack[4096] = {};
+        uint8_t stack[4098] = {}; // The longest chain, and one byte before and after it
 
         for (int c = 0; c < clear_code; ++c) {
             prefix[c] = 0xFFFF;
             suffix[c] = static_cast<uint8_t>(c);
         }
 
-        std::vector<uint8_t> indices;
-        indices.reserve(static_cast<size_t>(iw) * ih);
+        std::vector<uint8_t> indices; // Grows with the data, not with what the header says
 
         size_t bit_pos = 0;
         size_t total_bits = lzw.size() * 8;

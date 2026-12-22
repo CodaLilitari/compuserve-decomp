@@ -1,6 +1,6 @@
 # Using the CompuServe desktop clients
 
-Start any client with no arguments. The applications run the project's small demonstration service on the local machine. They do not connect to the historic network. Names, mail, quotes and news come from the local fixtures.
+Start any client with no arguments. WinCIM 2.0.1 can [sign on to a host](#signing-on) and exchange mail there. Everything else comes from a small sample service inside the program: the names, messages, quotes and stories are made up, and nothing leaves your computer. CompuServe's own hosts no longer exist.
 
 ## Artwork on first launch
 
@@ -25,11 +25,25 @@ For testing, `--built-in` ignores preferences and explicit paths for one launch.
 
 The Explore Services window is a native MDI child. Move it aside, select a service, or use the Window menu to arrange multiple children. Try **News & Weather**, select a story and then select Weather. Use **Ctrl+G**, type **MAIL** and press Enter. **Ctrl+F** opens the Filing Cabinet. Double-click a folder that has local content. **Esc** closes the active child. The real Go message, command-line targets such as `+CIS:MAIL` and the interactive dialog use the same destination catalog.
 
-**Special → Session Settings** or `--signon` shows the local profile. The password and telephone fields are disabled. The program never needs personal credentials. There is no modem configuration or live sign-in in this view.
-
-![Setup Session Settings](screenshots/desktop-settings.png)
-
 The [WinCIM manual](https://archive.computerhistory.org/resources/access/text/2024/06/102751645-05-01-acc.pdf#page=20) describes the ribbon on printed page 12, Go on page 26 and session settings on pages 73–74. The [2.0.1 screenshot on slide 66](https://2023.apricot.net/assets/files/APPS314/satellitebroadbandfo_1677547360.pdf#page=66) shows the Explore window and toolbar. The version-specific menu and resource tables and the twelve sections in the local 2.0.1 media resolve differences between the editions.
+
+### Signing on
+
+You need a host. [Start `cis_server`](../README.md#use-wincim-201-on-a-host) on your own computer, or on another one in a network that you trust. **Passwords and mail travel unencrypted, as in 1995.**
+
+1. Open **Special → Session Settings**, or start with `--signon`. Enter your **Name** and the **User ID** from the operator of the host. You can leave the password empty.
+2. Choose **Configure** and enter the **Host Name**, for example `127.0.0.1` or `mycomputer:4144`. The port is 4144 unless you name another one. **Host IP Address** replaces the name if you fill it in.
+3. Choose **File → Connect** and enter the password. **Cancel** stops the attempt. Commands that need the host, such as **Mail → Get New Mail**, connect by themselves.
+4. The status bar shows **Connected** and your User ID. **Special → Connection Info** has the time of your visit before this one, the connect time and the last alert of the host. **Reset** and **OK** begin a new count.
+5. **Ctrl+D** or **File → Disconnect** signs off. An alert says so when the host closes down or the connection breaks.
+
+| Session settings | The host |
+| --- | --- |
+| ![Name and User ID](screenshots/desktop-settings.png) | ![WinSock Settings](screenshots/desktop-winsock.png) |
+| **Password** | **Connection Info** |
+| ![Password prompt](screenshots/desktop-password.png) | ![Last access and connect time](screenshots/desktop-connection.png) |
+
+The password stays in memory until you close WinCIM and is never saved. The other settings and the connect time are stored in the same Windows profile key as Favorite Places. There is one session. **New**, **More**, **Modem**, **LAN**, the telephone number and everything else about modems is inactive. A line without a modem has no baud rate, so Connection Info shows `<Unknown>` there, as the original does for an empty value.
 
 ### Services and Favorite Places
 
@@ -49,25 +63,54 @@ The [resource measurements](REVERSE_ENGINEERING.md#wincim-201-services) establis
 
 ### Mail and Filing Cabinet
 
-Try this with the built-in sample message. **Drafts, folders, mail preferences and changes to messages last only until you close WinCIM.** This preview never sends messages, retrieves mail or requests a receipt. Use sample addresses only.
+Without a connection these windows show samples, and nothing is sent. After **File → Connect** they hold your own mail. **Baskets, drafts, folders and mail preferences last only until you close WinCIM.** Your mail stays at the host until you delete it in Get New Mail.
 
-1. Open **Mail → In-Basket** or press **Ctrl+G** and enter `MAIL`. Double-click a message or press Enter. **Reply** starts a draft addressed to the sender. **Forward** copies the text into a new draft. You can also start with **Mail → Create/Send Mail**.
-2. Choose **Address**, enter a sample User ID and click **Add**, or double-click a sample from the address book. Select **TO**, **CC** or **BC** before adding it. **OK** accepts the list and **Cancel** leaves the draft's original list alone.
-3. Type a multiline message. Switch between **Reformattable** and **Send as shown** to compare wrapping with horizontal scrolling. Choose **Options** to mark importance, sensitivity and receipt. Choose **Out-Basket** to keep the draft. Reopen it via **Mail → Out-Basket**. Saving it again updates the same draft.
-4. In the editor, use **File It → New** to create a folder, then **Save** to file a copy. Press **Ctrl+F** from the desktop. Resize the cabinet, rename the folder with **Change**, then open it and the filed copy. **File It** in the reader offers **Copy** and **Move**. Move requires a different folder. Only empty folders can be removed.
-5. In **Special → Preferences → Mail**, enable **File Outgoing Messages** and enter an existing folder name. Each subsequent **Out-Basket** action files another copy there unless you clear **Auto-file** on that draft. This is an offline approximation of outgoing filing. **Delete Retrieved Mail** is unavailable.
+#### Mail on a host
 
-| Inbox and addresses | Drafts and filing |
+1. **Mail → Get New Mail** lists your mailbox. **Get** opens a message and copies it to the In-Basket. **Get All** copies everything. **Delete** marks a message and **Undelete** takes the mark back. The marked messages leave the host when you close the window and confirm.
+2. **Mail → Search New Mail** shows only the messages for which everything holds that you fill in. **From** finds a part of a name or User ID.
+3. **Reply**, **Forward** and **Mail → Create/Send Mail** open the editor. Choose recipients under **Address**: **TO**, **CC**, or **BC** for a blind copy. **Send Now** sends at once. If the host does not know a recipient, it sends nothing. WinCIM names the recipient and leaves your message open.
+4. **Out-Basket** keeps a message for later. Send it from **Mail → Out-Basket** with **Send** or **Send All**. **Mail → Send/Receive All Mail** sends everything there and copies new mail to the In-Basket.
+5. **Attach** adds one file and reads it at that moment. Text and file can have 4 MB together. A received file is named below the text. **More** offers to save it, and you choose where.
+6. **Options** sets importance, sensitivity, and the days between which the host shows the message. Type dates in the order that Windows uses. **Receipt** is only a label, because the host sends no receipts. The small boxes beside **Attach** and **Options** show that something is set there.
+7. **Cancel** in the small transfer window stops a long transfer. The connection stays.
+
+| Get New Mail | Read Mail with a file |
 | --- | --- |
-| ![In-Basket](screenshots/desktop-inbox.png) | ![Read Mail](screenshots/desktop-read.png) |
-| ![Recipient List](screenshots/desktop-recipient.png) | ![Create Mail](screenshots/desktop-compose.png) |
-| ![Message Options](screenshots/desktop-options.png) | ![Out-Basket](screenshots/desktop-outbox.png) |
+| ![Three messages at the host](screenshots/desktop-get-mail.png) | ![A letter with a file](screenshots/desktop-read.png) |
+| **Create Mail** | **File Attachment** |
+| ![An answer](screenshots/desktop-compose.png) | ![A GIF with a description](screenshots/desktop-attach.png) |
+| **Recipient List** | **Message Options** |
+| ![One recipient and one copy](screenshots/desktop-recipient.png) | ![Expiration date](screenshots/desktop-options.png) |
+| **In-Basket** | **Out-Basket** |
+| ![Copies on this computer](screenshots/desktop-inbox.png) | ![One message to send](screenshots/desktop-outbox.png) |
+| **Search New Mail** | |
+| ![Search by sender and subject](screenshots/desktop-search.png) | |
+
+What differs from the original:
+
+- WinCIM kept its baskets and cabinet on disk and could delete mail from the host as soon as it was fetched. Here **Delete Retrieved Mail** stays inactive, because the copies are gone when the program closes.
+- It stored received files in its download directory by itself. Here nothing reaches your disk without a question, and a file name from somebody else is only a suggestion.
+- It asked whether to pay a surcharge. This one declines, and `cis_server` never has one.
+- **Send File**, the search in the address book and the **From** button of Search New Mail are inactive. The address book lists the senders of the messages at hand.
+
+#### Folders and drafts
+
+This works with and without a host.
+
+1. Double-click a message under **Mail → In-Basket**, or press **Ctrl+G** and enter `MAIL`. **Reply** starts a draft for the sender, **Forward** copies the text into a new one. In the editor, compare **Reformattable**, which wraps, with **Send as shown**, which scrolls sideways.
+2. **Out-Basket** keeps the draft. Reopen it under **Mail → Out-Basket**. Saving it again changes the same draft.
+3. In the editor, use **File It → New** to create a folder, then **Save** to file a copy. Press **Ctrl+F** on the desktop, resize the cabinet and rename the folder with **Change**. **File It** in the reader offers **Copy** and **Move**. Only empty folders can be removed.
+4. In **Special → Preferences → Mail**, turn on **File Outgoing Messages** and enter the name of a folder. From then on a copy of each message goes there when you send it or put it into the Out-Basket, unless you clear **Auto-file** on that message.
+
+| File It | Add New Folder |
+| --- | --- |
 | ![File It](screenshots/desktop-file.png) | ![Add New Folder](screenshots/desktop-new-folder.png) |
 | ![Filing Cabinet](screenshots/desktop-cabinet.png) | ![Change Folder](screenshots/desktop-change-folder.png) |
 | ![Filed messages](screenshots/desktop-folder.png) | ![Filed draft](screenshots/desktop-filed.png) |
 | ![Store Message](screenshots/desktop-store.png) | ![Mail Preferences](screenshots/desktop-mail-prefs.png) |
 
-[WinCIM dialog measurements](REVERSE_ENGINEERING.md#wincim-201-mail-and-filing-cabinet) and the [release checklist](GUI_PARITY.md) distinguish measured controls from the local behavior. The controls use 8-point MS Sans Serif with host font substitution. These screenshots were captured from the rebuilt x86 client with `--built-in`, in Wine 10 on a 960 × 640 Xvfb desktop at 96 DPI.
+The [dialog measurements](REVERSE_ENGINEERING.md#wincim-201-mail-and-filing-cabinet), the [session evidence](REVERSE_ENGINEERING.md#wincim-201-sessions) and the [release checklist](GUI_PARITY.md) say what was measured and what was chosen here. The controls use 8-point MS Sans Serif with the fonts of the computer. All pictures show the rebuilt x86 client with `--built-in` on a 960 × 640 screen at 96 DPI. The ones of signing on and of mail on a host come from Wine 9 in December 2026, the others from Wine 10, before the client could sign on. Their status bar still says "Local connection".
 
 ### Desktop preferences and Terminal Emulation
 
@@ -138,15 +181,22 @@ The [February 1997 PC World review, printed page 92](https://vintageapple.org/pc
 
 ## Limits and checks
 
-Some menus, typography, dialogs and content remain incomplete. Host window chrome and fonts vary. Geometry targets 96 DPI. Several categories share the small set of local services. Internet, Sports and Shopping report unavailable content. Printing is unavailable. WinCIM has a session-only mail editor. The other desktops do not yet offer it. There is no web browsing, external messaging or completed offline task processor. The earlier engineering presentations are available with `--diagnostics`, including `--diagnostics --signon` and `--diagnostics --forums`.
+Some menus, typography, dialogs and content remain incomplete. Host window chrome and fonts vary. Geometry targets 96 DPI. Several categories share the small set of local services. Internet, Sports and Shopping report unavailable content. Printing is unavailable. Only WinCIM signs on to a host, and only for mail. The other desktops have no mail editor. There is no web browsing and no completed offline task processor. The earlier engineering presentations are available with `--diagnostics`, including `--diagnostics --signon` and `--diagnostics --forums`.
 
 The portable service catalog test covers category order, aliases and invalid input. Under Wine 10 on an isolated 960 × 640 display, tests opened News & Weather by mouse, used Ctrl+G and MAIL, opened the cabinet, inspected session settings, selected the CSi Mail Center, and displayed the VIDTEX RLE page. WinCIM loaded the local ribbon and tiles and rejected a same-sized mismatched archive. The UI captures shown here use the built-in drawings. The first-run test rejected an altered archive. Reopening Help allowed the two WinCIM paths to be saved and reused, then replaced with built-in artwork. Direct file entry also loaded the 3.0.1 sidebar and 2000 icon. See the [Windows regression results](#windows-regression-results) for native coverage.
 
 A separate isolated Wine 10 run at 960 × 640 exercised all seven Services dialogs. A bad service name went to Go Failure, then to Find and Search Results. A new Weather favorite was renamed and opened. After restart its saved title and one access were visible in Change. Confirmed deletion, adding and removing a search result, and opening MAIL and PLACES through Go also worked.
 
-### WinCIM mail regression test
+### WinCIM mail regression tests
 
-Build `test_wincim_mail` explicitly in the Win32 build tree and run `test_wincim_mail.exe` on an isolated desktop. It drives the real mail templates with synthetic data, including a long two-line draft, a recipient, a cancelled option change, a reopened fixed-line message, new folder creation during filing, copy, move and auto-filing with a per-draft override. It needs no original media. A separate Wine 10 run of the client used the menu accelerators, mouse on the ribbon and Forward button, Enter, Esc, Ctrl+F and a cabinet corner drag. The sample draft retained two recipients and both lines when reopened.
+`tools/check_desktop.sh build-win32` runs all desktop tests. Build the `desktop_tests` target first. On Linux it uses Wine with a private screen and a private profile. In Git Bash on Windows it opens many windows and changes WinCIM's settings, so it starts only with `CI=true`. Use a virtual machine for that. GitHub runs it both ways on every change. For mail it has two parts:
+
+- **`test_wincim_mail.exe`** drives the real dialogs without a host: a long draft, recipients, a cancelled option change, release and expiration dates, attached files with difficult names, a new folder while filing, copy, move and auto-filing with an exception for one draft.
+- **`live_wincim.exe`** starts a host of its own and the real `wincim.exe`, and works in its windows as a user would: session settings, a wrong and a right password, reading and answering with a file, deleting, Connection Info, a recipient that nobody knows, search, cancelling a long transfer, Send/Receive All, Ctrl+D and Esc, a host that closes down, and a restart. It checks at the host what has arrived there.
+
+The script also runs `cis_server.exe` and `cis_cli.exe` and passes a letter with accents from one member to another.
+
+An earlier run of the client on Wine 10 used the menu keys, the mouse on the ribbon and the Forward button, Enter, Esc, Ctrl+F and a drag at the corner of the cabinet. The draft kept two recipients and both lines when reopened.
 
 ### WinCIM preferences regression test
 
@@ -160,6 +210,25 @@ Build the optional Win32 target `test_art_setup` and run `test_art_setup.exe` on
 
 ## Windows regression results
 
+### WinCIM on a host
+
+Checked on 22 December 2026 with built-in artwork.
+
+| | Windows 11 Pro, build 26300 | Windows Server 2025 at GitHub |
+| --- | --- | --- |
+| Desktop | Hidden, 1280 × 720, 96 DPI | The visible one |
+| Keys | Messages to the window | Real key presses |
+| `test_art_setup`, `test_wincim_mail`, `test_wincim_preferences` | Passed | Passed |
+| `live_wincim`, the whole session described above | Passed four times | Passed, now with every change |
+| `cis_server` and `cis_cli`, a letter with accents | Passed | Passed |
+| Accents typed into `cis_cli`, code pages 437, 850, 1252 and 65001 | Passed, and the password stays hidden | Not run |
+
+On Windows 11 pictures were taken of 13 windows of a session and of the main windows of all four programs. They showed one mistake, now corrected: Explore Services said "Tools _Events" instead of "Tools & Events". All texts fit their controls with the fonts of Windows.
+
+**Still open:** a visible screen with high DPI, a person with mouse and keyboard, and a running original beside it. The programs do not announce support for high DPI, so Windows draws them at 96 DPI and enlarges the picture.
+
+### Earlier tests without a host
+
 The MinGW-w64 x86 tests passed on isolated desktops in Windows 11 Pro build 26300 and Wine 10. Windows reported 96 logical DPI. Run the optional `test_art_setup` target's executable there to check the per-user dialog with simulated files. On Windows the original test binary returned error 740 before launch. Its new MinGW manifest requests the caller's existing privileges (`asInvoker`), and the test passed without elevation.
 
 **WinCIM 2.0.1**
@@ -168,4 +237,4 @@ The WinCIM mail fixture created and reopened a draft, applied message options an
 
 Build and run `test_wincim_mail.exe` and `test_wincim_preferences.exe` in addition to the artwork test. The release-specific clients also passed the separate noninteractive artwork checks using matching local files.
 
-These checks drive controls with window messages. The gallery still shows Wine. A native visual comparison, physical keyboard and mouse tests, the system file picker and high DPI remain open.
+These checks drive controls with window messages. The gallery still shows Wine.

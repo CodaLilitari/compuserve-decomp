@@ -1,5 +1,5 @@
 #include "cis_protocols.h"
-#include <cstring>
+#include <algorithm>
 
 namespace cis {
 
@@ -9,8 +9,10 @@ namespace cis {
 //   HMIPUTCOUNT24    seg27:01F8 -> 3B LE unsigned
 //   HMIPUTTIMESTAMP4 seg27:0326 -> DOS time word then DOS date word
 //   HMIPUTDATE       seg27:0386 -> DOS date word ((y-1980)<<9 | m<<5 | d)
+//   HMIPUTSTRING     seg27:0240 -> the bytes and a zero, or SIXBIT when the session has no
+//                                  eight-bit strings. There is no length in front.
 
-HmiPacketWriter::HmiPacketWriter(uint8_t cap_id, uint8_t pti_code) {
+HmiPacketWriter::HmiPacketWriter(uint8_t cap_id, uint8_t pti_code, HmiText text) : text_(text) {
     buf_.reserve(64);
     buf_.push_back(cap_id);
     buf_.push_back(pti_code);
@@ -60,16 +62,22 @@ void HmiPacketWriter::put_timestamp4(const DosTimestamp& ts) {
 }
 
 void HmiPacketWriter::put_string(const std::string& s) {
-    uint16_t n = static_cast<uint16_t>(s.size() > 32767 ? 32767 : s.size());
-    put_xcount(n);
-    buf_.insert(buf_.end(), s.begin(), s.begin() + n);
+    if (text_ != HmiText::ZeroEnded) {
+        const auto packed = sixbit_encode(s, text_ == HmiText::SixbitLatin1);
+        buf_.insert(buf_.end(), packed.begin(), packed.end());
+        return;
+    }
+    const auto end = std::find(s.begin(), s.end(), '\0');
+    buf_.insert(buf_.end(), s.begin(), end);
+    buf_.push_back(0);
 }
 
 void HmiPacketWriter::put_bytes(const uint8_t* data, size_t len) {
     if (data && len) buf_.insert(buf_.end(), data, data + len);
 }
 
-HmiPacketReader::HmiPacketReader(const uint8_t* data, size_t len) : data_(data), len_(len) {
+HmiPacketReader::HmiPacketReader(const uint8_t* data, size_t len, HmiText text)
+    : data_(data), len_(len), text_(text) {
     if (data && len >= 2) {
         cap_id_ = data[0];
         pti_ = data[1];
@@ -140,15 +148,23 @@ bool HmiPacketReader::get_timestamp4(DosTimestamp& out) {
 }
 
 bool HmiPacketReader::get_string(std::string& out) {
-    uint16_t n = 0;
-    if (!get_xcount(n) || pos_ + n > len_) return false;
-    out.assign(reinterpret_cast<const char*>(data_ + pos_), n);
-    pos_ += n;
+    if (!valid_) return false;
+    if (text_ != HmiText::ZeroEnded) {
+        size_t used = 0;
+        if (!sixbit_decode(data_ + pos_, len_ - pos_, out, used)) return false;
+        pos_ += used;
+        return true;
+    }
+    const uint8_t* from = data_ + pos_;
+    const uint8_t* end = std::find(from, data_ + len_, uint8_t{0});
+    if (end == data_ + len_) return false;
+    out.assign(from, end);
+    pos_ += out.size() + 1;
     return true;
 }
 
 bool HmiPacketReader::get_bytes(std::vector<uint8_t>& out, size_t count) {
-    if (pos_ + count > len_) return false;
+    if (count > len_ - pos_) return false;
     out.assign(data_ + pos_, data_ + pos_ + count);
     pos_ += count;
     return true;

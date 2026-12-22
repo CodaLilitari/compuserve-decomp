@@ -3,15 +3,26 @@ project(compuserve_decomp VERSION 3.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Debug, Release, RelWithDebInfo or MinSizeRel" FORCE)
+endif()
 
 set(CIS_CORE_SOURCES
     src/core/cis_crypto.cpp
     src/core/cis_sixbit.cpp
     src/core/cis_bplus.cpp
     src/core/cis_hmi.cpp
+    src/core/cis_link.cpp
+    src/core/cis_mail.cpp
+    src/core/cis_start.cpp
     src/core/cis_graphics.cpp
     src/core/cis_cabinet.cpp
-    src/net/cis_session.cpp
+    src/net/cis_client.cpp
+    src/net/cis_password.cpp
+    src/net/cis_server.cpp
+    src/net/cis_store.cpp
+    src/net/hmi_channel.cpp
+    src/net/stream.cpp
 )
 
 add_library(cis_core STATIC ${CIS_CORE_SOURCES})
@@ -29,7 +40,7 @@ if(WIN32)
         set(CIS_WIN32_LINK_FLAGS "-static-libgcc" "-static-libstdc++" "-Wl,-Bstatic" "-lwinpthread" "-Wl,-Bdynamic")
     endif()
 
-    # 100% Instruction-Verified Standalone Launchers & Utilities
+    # Small helpers, recreated from the code of the originals
     add_executable(gocserve WIN32 src/gocserve/gocserve.cpp)
     target_include_directories(gocserve PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_link_options(gocserve PRIVATE ${CIS_WIN32_LINK_FLAGS})
@@ -42,7 +53,7 @@ if(WIN32)
     target_link_libraries(k PRIVATE advapi32)
     target_link_options(k PRIVATE ${CIS_WIN32_LINK_FLAGS})
 
-    # 10 Rebuilt Functional Win32 DLLs with Exact Ordinal + Name Export Parity
+    # Libraries with the export tables of the originals. docs/DECOMP_STATUS.md says what is behind them.
     foreach(dll_spec
         "gtbn240c;src/dlls/gtbn240c.cpp;src/dlls/gtbn240c.def"
         "fcfold32;src/dlls/fcfold32.cpp;src/dlls/fcfold32.def"
@@ -66,7 +77,7 @@ if(WIN32)
         endif()
     endforeach()
 
-    # 5 CompuServe 3.0.1 Service Plugin DLLs (@1 Register)
+    # The five service plug-ins of CompuServe 3.0.1 (@1 Register)
     foreach(plug_spec
         "formcb;1"
         "news;2"
@@ -84,7 +95,7 @@ if(WIN32)
         endif()
     endforeach()
 
-    # 4 Interactive Standalone Multi-Era Win32 Clients
+    # The desktops
     foreach(era_spec
         "vidtex;1985"
         "wincim;1995"
@@ -99,7 +110,7 @@ if(WIN32)
         target_link_options(${_ename} PRIVATE ${CIS_WIN32_LINK_FLAGS})
     endforeach()
 
-    set(WINCIM_DIALOGS src/client/wincim_services.rc src/client/wincim_mail.rc src/client/wincim_preferences.rc src/client/wincim_news.rc)
+    set(WINCIM_DIALOGS src/client/wincim_services.rc src/client/wincim_mail.rc src/client/wincim_preferences.rc src/client/wincim_news.rc src/client/wincim_session.rc)
     target_sources(wincim PRIVATE ${WINCIM_DIALOGS})
 
     add_executable(wcs2000 WIN32 src/client/multi_era_ui.cpp)
@@ -111,26 +122,32 @@ if(WIN32)
     else()
         target_sources(wcs2000 PRIVATE src/client/wcs2000.def)
     endif()
-else()
-    enable_testing()
-
-    add_executable(cis_server src/server/cis_server_main.cpp)
-    target_link_libraries(cis_server PRIVATE cis_core)
-
-    add_executable(cis_cli src/cli/cis_cli.cpp)
-    target_link_libraries(cis_cli PRIVATE cis_core)
-
-    add_executable(test_cis_core tests/test_cis_core.cpp)
-    target_link_libraries(test_cis_core PRIVATE cis_core)
-    add_test(NAME test_cis_core COMMAND test_cis_core)
-
-    add_executable(test_cis_loopback tests/test_cis_loopback.cpp)
-    target_link_libraries(test_cis_loopback PRIVATE cis_core)
-    add_test(NAME test_cis_loopback COMMAND test_cis_loopback)
-
-    add_executable(test_service_catalog tests/test_service_catalog.cpp)
-    add_test(NAME test_service_catalog COMMAND test_service_catalog)
 endif()
+
+# The host and its command line client, for every system
+add_executable(cis_server src/server/cis_server_main.cpp)
+target_link_libraries(cis_server PRIVATE cis_core)
+add_executable(cis_cli src/cli/cis_cli.cpp)
+target_link_libraries(cis_cli PRIVATE cis_core)
+if(MINGW)
+    target_link_options(cis_server PRIVATE -static)
+    target_link_options(cis_cli PRIVATE -static)
+endif()
+
+# Protocol tests, without windows. For Windows they are built with the desktop tests.
+set(PROTOCOL_TESTS test_cis_core test_wire test_cis_loopback test_service_catalog)
+enable_testing()
+foreach(test ${PROTOCOL_TESTS})
+    add_executable(${test} tests/${test}.cpp)
+    target_link_libraries(${test} PRIVATE cis_core)
+    add_test(NAME ${test} COMMAND ${test})
+    if(WIN32)
+        set_target_properties(${test} PROPERTIES EXCLUDE_FROM_ALL ON)
+    endif()
+    if(MINGW)
+        target_link_options(${test} PRIVATE -static)
+    endif()
+endforeach()
 
 # Optional interactive regression fixture. No original media required.
 if(WIN32)
@@ -139,16 +156,21 @@ if(WIN32)
     target_link_libraries(test_wincim_preferences PRIVATE user32 gdi32 advapi32)
     add_executable(test_wincim_mail EXCLUDE_FROM_ALL tests/test_wincim_mail.cpp src/client/wincim_mail.rc)
     target_include_directories(test_wincim_mail PRIVATE src/client include)
-    target_link_libraries(test_wincim_mail PRIVATE user32)
+    target_link_libraries(test_wincim_mail PRIVATE cis_core user32 comdlg32)
+    add_executable(live_wincim EXCLUDE_FROM_ALL tools/live_wincim.cpp)
+    target_link_libraries(live_wincim PRIVATE cis_core ws2_32 comctl32 user32 advapi32)
     add_executable(test_art_setup EXCLUDE_FROM_ALL tests/test_art_setup.cpp)
     target_include_directories(test_art_setup PRIVATE src/client)
     target_link_libraries(test_art_setup PRIVATE user32 comdlg32 advapi32)
     if(MINGW)
         target_link_options(test_wincim_preferences PRIVATE -static)
         target_link_options(test_wincim_mail PRIVATE -static)
+        target_link_options(live_wincim PRIVATE -static)
         # This per-user dialog fixture needs no installer privileges.
         target_sources(test_art_setup PRIVATE tests/test_art_setup.rc)
         target_include_directories(test_art_setup PRIVATE tests)
         target_link_options(test_art_setup PRIVATE -static)
     endif()
+    # What tools/check_desktop.sh runs
+    add_custom_target(desktop_tests DEPENDS ${PROTOCOL_TESTS} test_wincim_preferences test_wincim_mail test_art_setup live_wincim)
 endif()

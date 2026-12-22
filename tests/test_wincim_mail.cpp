@@ -1,8 +1,12 @@
 // Real Win32 mail templates and handlers, synthetic data, no original files.
 #define NOMINMAX
 #include <windows.h>
+#include <commdlg.h>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <functional>
+#include <optional>
 #include <utility>
 #include "cis_session.h"
 #include "service_catalog.h"
@@ -24,6 +28,14 @@ std::string input(HWND edit) {
 }
 #include "wincim_mail.inc"
 
+const std::string directory=[] {
+    char path[MAX_PATH]{};
+    GetTempPathA(MAX_PATH,path);
+    return std::string(path);
+}();
+const std::string picture=directory+"cis test plan.gif", saved=directory+"cis test saved.gif";
+const std::string pictureBytes("GIF87a\0\r\n\x1a",10);
+
 int step=0;
 void check(bool ok,int line) {
     if (ok) return;
@@ -34,7 +46,11 @@ void check(bool ok,int line) {
 
 const std::string body=std::string(340,'x')+"\r\nSecond line";
 void CALLBACK exercise(HWND,UINT,UINT_PTR,DWORD) {
+    // Windows shows a new dialog once no message waits, and this timer can be one. Its owner is disabled by then.
+    static int waited=0;
     HWND h=GetActiveWindow();
+    if ((!h || !IsWindowEnabled(h) || !IsWindowVisible(h)) && ++waited<100) return;
+    waited=0;
     CHECK(h!=nullptr);
     auto click=[h](int id) {
         HWND b=GetDlgItem(h,id);
@@ -114,6 +130,85 @@ void CALLBACK exercise(HWND,UINT,UINT_PTR,DWORD) {
     case 28:
         CHECK(!IsDlgButtonChecked(h,252));
         click(IDOK); break;
+
+    // A letter with a file and dates
+    case 29:
+        CHECK(!IsDlgButtonChecked(h,273) && !IsDlgButtonChecked(h,410));
+        click(272); break;
+    case 30:
+        CHECK(!IsWindowEnabled(GetDlgItem(h,IDOK)) && !IsWindowEnabled(GetDlgItem(h,202)));
+        mail::text(h,219,directory+"cis no such file.png");
+        CHECK(mail::editValue(h,275)=="PNG");
+        click(IDOK); break;
+    case 31: CHECK(PostMessageA(h,WM_CLOSE,0,0)); break; // It cannot be read.
+    case 32:
+        mail::text(h,219,picture);
+        CHECK(mail::editValue(h,275)=="GIF");
+        mail::text(h,246,"How to get there");
+        click(IDOK); break;
+    case 33:
+        CHECK(IsDlgButtonChecked(h,273));
+        click(216); break;
+    case 34:
+        for (const char* bad:{"1","1/2","31/31/31","1/1/1979","0/0/0"}) {
+            mail::text(h,231,bad);
+            CHECK(!IsWindowEnabled(GetDlgItem(h,IDOK)));
+        }
+        mail::text(h,230,mail::showDate(cis::DosDate{2026,12,24}));
+        mail::text(h,231,mail::showDate(cis::DosDate{2028,2,29}));
+        click(IDOK); break;
+    case 35:
+        CHECK(IsDlgButtonChecked(h,410));
+        click(272); break;
+    case 36: // The file was read when it was attached. Only the words beside it change.
+        CHECK(mail::editValue(h,219)=="cis test plan.gif" && DeleteFileA(picture.c_str()));
+        mail::text(h,246,"The plan");
+        click(IDOK); break;
+    case 37:
+        mail::text(h,215,"With a file");
+        click(IDOK); break;
+
+    // The same letter, as if it had arrived
+    case 38: click(IDOK); break;
+    case 39: {
+        const auto shown=mail::editValue(h,87);
+        CHECK(shown.find("[File: cis test plan.gif, 10 bytes")!=std::string::npos && shown.find("The plan")!=std::string::npos);
+        CHECK(mail::editValue(h,231)==mail::showDate(cis::DosDate{2028,2,29}) && IsWindowVisible(GetDlgItem(h,101)));
+        click(229); break;
+    }
+    case 40:
+        CHECK(IsDlgButtonChecked(h,273) && mail::editValue(h,215)=="Fw: With a file");
+        click(IDCANCEL); break;
+    case 41: click(272); break;
+    case 42: CHECK(PostMessageA(h,WM_CLOSE,0,0)); break; // The details
+    case 43: click(IDYES); break;
+    case 44: { // The system's own window for saving. Its field for the name differs between versions of Windows.
+        HWND name=nullptr;
+        EnumChildWindows(h,[](HWND child,LPARAM found) CALLBACK -> BOOL {
+            char kind[40]{},parent[40]{};
+            GetClassNameA(child,kind,sizeof kind);
+            GetClassNameA(GetParent(child),parent,sizeof parent);
+            if (lstrcmpiA(kind,"Edit") || !IsWindowVisible(child) ||
+                (lstrcmpiA(parent,"ComboBox") && GetDlgCtrlID(child)!=0x480)) return TRUE;
+            *reinterpret_cast<HWND*>(found)=child;
+            return FALSE;
+        },reinterpret_cast<LPARAM>(&name));
+        // It appears before it is complete.
+        static int building=0,typed=0;
+        if (!typed) {
+            if ((!name || input(name).empty()) && ++building<100) { --step; return; }
+            const auto offered=input(name); // Windows leaves out known endings unless its user wants to see them.
+            CHECK(offered=="cis test plan.gif" || offered=="cis test plan");
+            // Like pasting it. Windows shows a text that is only set, but saves under its own name.
+            SendMessageA(name,EM_SETSEL,0,-1);
+            SendMessageA(name,EM_REPLACESEL,TRUE,reinterpret_cast<LPARAM>(saved.c_str()));
+        }
+        if (++typed<6) { --step; return; }
+        CHECK(input(name)==saved);
+        click(IDOK); break;
+    }
+    case 45: click(IDCANCEL); break;
+    case 46: click(IDCANCEL); break;
     default: CHECK(false);
     }
 }
@@ -139,9 +234,26 @@ int main() {
     CHECK(mail::session().autoFolder==1);
     mail::open(Write);
     mail::open(Write);
-    KillTimer(nullptr,timer);
     CHECK(step==29 && mail::entries(1).size()==3);
     CHECK(mail::entries(1).back().subject=="Automatic copy");
-    std::puts("WinCIM draft, options, filing, copy, move and preferences passed");
+
+    CHECK(mail::safeName("C:\\DOS\\..\\A?.TXT. ")=="A_.TXT" && mail::safeName("../..")=="FILE.BIN" && mail::safeName("x:y")=="y");
+    DeleteFileA(saved.c_str());
+    { std::ofstream(picture,std::ios::binary)<<pictureBytes; }
+    mail::open(Write);
+    CHECK(step==38);
+    const auto letter=mail::session().drafts.back();
+    CHECK(letter.files.size()==1 && *letter.files[0].bytes==pictureBytes && letter.files[0].type==cis::mail::kGif);
+    CHECK(letter.files[0].name=="cis test plan.gif" && letter.files[0].about=="The plan");
+    CHECK(letter.release && letter.release->year==2026 && letter.release->day==24 && letter.expires && letter.expires->month==2);
+    mail::session().incoming={letter};
+    mail::open(Inbox);
+    KillTimer(nullptr,timer);
+    CHECK(step==47);
+    std::ifstream file(saved,std::ios::binary);
+    CHECK(std::string(std::istreambuf_iterator<char>(file),{})==pictureBytes);
+    file.close();
+    DeleteFileA(saved.c_str());
+    std::puts("WinCIM draft, options, dates, files, filing, copy, move and preferences passed");
     return 0;
 }

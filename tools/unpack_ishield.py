@@ -35,6 +35,14 @@ def explode_dcl(comp: bytes) -> bytes:
     return bytes(out)
 
 
+def safe_name(name: str) -> str:
+    """An archive decides about names inside the target folder, never about places outside of it."""
+    parts = [p for p in name.replace("\\", "/").split("/") if p not in ("", ".", "..")]
+    if not parts or any(":" in p or "\0" in p for p in parts):
+        raise ValueError(f"The archive holds an impossible file name: {name!r}")
+    return os.path.join(*parts)
+
+
 def unpack_v3(data: bytes, out_dir: str) -> list:
     if len(data) < 0xFF or data[:4] != b"\x13\x5d\x65\x8c":
         return []
@@ -90,7 +98,7 @@ def unpack_v3(data: bytes, out_dir: str) -> list:
 
         sub = dirs[dir_idx] if dir_idx < len(dirs) and dirs[dir_idx] else ""
         rel = os.path.join(sub, fname) if sub else fname
-        dest = os.path.join(out_dir, rel)
+        dest = os.path.join(out_dir, safe_name(rel))
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "wb") as wf:
             wf.write(raw)
@@ -116,7 +124,7 @@ def unpack_v2(data: bytes, out_dir: str) -> list:
             raw = explode_dcl(comp_slice)
         except Exception:
             raw = comp_slice
-        dest = os.path.join(out_dir, fname)
+        dest = os.path.join(out_dir, safe_name(fname))
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "wb") as wf:
             wf.write(raw)

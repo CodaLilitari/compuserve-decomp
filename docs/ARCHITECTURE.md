@@ -1,43 +1,58 @@
-# CompuServe Clean-Room Architecture
+# How this code is built
 
-`compuserve-decomp` restores the CompuServe client, graphics, filing-cabinet, and server architecture across its six historical eras (`1985`–`1999`) in portable C++17 and standalone Win32 x86 binaries.
+![The programs, the library and what they use](screenshots/architecture-graph.png)
 
-## Layered System Architecture
+Portable C++17 without other libraries. The windows use plain Win32 and build with MinGW-w64 for 32-bit Windows.
+
+## From a window to the wire
+
+When you choose **Get New Mail**, the request passes these layers. Each one knows only the one below it.
+
+| Layer | Files | What it does |
+| --- | --- | --- |
+| Windows | `src/client/wincim_session.inc`, `wincim_mail.inc` | Dialogs of WinCIM 2.0.1, baskets, one worker thread for a request |
+| Session | `src/net/cis_client.cpp`, `cis_server.cpp` | Who speaks when: signing on, entering mail, requests, answers, Cancel |
+| Messages | `src/core/cis_start.cpp`, `cis_mail.cpp` | The fields of each [message](PROTOCOLS.md#5-mail). Host and terminal use the same code |
+| Fields and text | `src/core/cis_hmi.cpp`, `cis_sixbit.cpp` | Numbers, dates and packed text |
+| Channel | `src/net/hmi_channel.cpp` | Joins the packets with a connection and a clock |
+| Packets | `src/core/cis_link.cpp`, `cis_bplus.cpp` | B+: numbers, checks, quoting, windows, repeats |
+| Connection | `src/net/stream.cpp` | TCP with WinSock or POSIX. Every wait has an end |
+
+The packet layer has no socket and no clock. Bytes and the time go in, bytes and messages come out. So the tests can lose, damage and delay packets as they like.
+
+`CisClient` belongs to one thread at a time. Only two calls may come from another thread: `cancel()` ends the connection, `interrupt()` ends the running request and keeps the connection.
+
+## The host
+
+`cis_server` has a thread for each connection, up to 64. It signs off whoever does nothing for 30 minutes. Mail follows the original's layouts. Menus, forum, CB, quotes, weather and news are samples in memory, in layouts of this project.
+
+`Store` (`src/net/cis_store.cpp`) keeps members and mail, in memory or in the directory after `--data`:
 
 ```
-+-------------------------------------------------------------------------+
-|   Standalone Win32 UIs & Launchers        Host Tools & Revival Server   |
-|  vidtex.exe | wincim.exe | cs3.exe       cis_server (TCP B+ / HMI)      |
-|  wcs2000.exe | gocserve.exe | cs.exe     cis_cli    (Terminal Client)   |
-|  k.exe (News URL handler fixer)          test_cis_core / loopback       |
-+-------------------------------------------------------------------------+
-|              15 Rebuilt Win32 DLLs (135/135 Exact PE Parity)            |
-|  CS 3.0.1: gtbn240c(55) csmedia2(20) fcfold32(10) csiras(9) raschk32(2) |
-|            smmccta(2) formcb(1) news(1) termin(1) dlgpp(1) generl(1)    |
-|  CS 2000:  dragman(27) csddial(2) iwengx32(2) sysres(1)                 |
-+-------------------------------------------------------------------------+
-|               Portable C++17 Core Library (libcis_core)                 |
-|  +--------------+ +-------------+ +-------------+ +------------------+  |
-|  |  cis_hmi     | | cis_bplus   | | cis_graphics| |   cis_cabinet    |  |
-|  | CAP 1/2/3/6  | | DLE Quoting | | CompuServe  | | CABINET.DAT /IDX |  |
-|  | /10/RTC PDUs | | B/B+ CRC16  | | RLE & GIF87 | | FAVORITE /QUOTES |  |
-|  +--------------+ +-------------+ +-------------+ +------------------+  |
-|  |  cis_crypto (CONENCRYPT / ESC-I) | cis_sixbit (PDP-10 6-bit text) |  |
-|  |  cis_session (POSIX / WinSock2 TCP Gateway + Multi-CAP Server)    |  |
-+-------------------------------------------------------------------------+
+members.txt             number, rounds, salt, hash and name of each member
+mail/70000_1234/
+    00001.txt           a message with its texts and files
+    last                the highest number so far, so that no number comes twice
+    visit               the time of the last visit
 ```
 
-## Module Highlights
-- **100% Instruction-Verified Launchers & Utilities:**
-  - `gocserve.exe` (WinCIM 1.4–2.6/3.0.1 `GO` IPC stub: `WM_CIM_GO = 0x7F0D` atom broadcast or `wincim.exe +<target>`).
-  - `cs.exe` (CompuServe 2000 v5.0 launcher: `_AOLStart_AppMutex`, `WIN.INI ClearRun` scrubber, launches `wcs2000.exe`).
-  - `k.exe` (CompuServe 3.0.1 `news:` shell handler registry helper).
-- **15 Win32 DLLs (`135/135`) + `wcs2000.exe` (`4/4`) = `139/139` Exact Ordinal + Name Parity:**
-  - `gtbn240c.dll` wires `GIFCreatePDB@4`/`GIFDecode@12` and `VID*` directly to our clean-room GIF87a/89a LZW and RLE framebuffer codecs.
-  - `fcfold32.dll` wires `FCF_*` directly to our clean-room `CABINET.DAT` (`CIM KEYFILE\x1a`) engine.
-  - `formcb.dll`, `news.dll`, `termin.dll`, `dlgpp.dll`, `generl.dll` expose `@1 Register` and connect dynamically to `cs3.exe`.
-- **Interactive Multi-Era Clients (`--demo` Live Loopback):**
-  - `vidtex.exe` (`1985`): Apple II / terminal VIDTEX v4.1 console + native 256×192 CompuServe RLE graphics display.
-  - `wincim.exe` (`1995`): Classic WinCIM 2.0.1 Explore desktop, `GO` dialog (`WM_CIM_GO = 0x7F0D`), Forums, EasyPlex Mail, CB Simulator, Stock Quotes, Weather, and Filing Cabinet.
-  - `cs3.exe` (`1996`): Native Win32 CompuServe 3.0.1 CSi desktop dynamically loading our rebuilt `gtbn240c.dll`, `fcfold32.dll`, `formcb.dll`, and `termin.dll`.
-  - `wcs2000.exe` (`1999`): CompuServe 2000 v5.0 Win32 teal/navy MDI client bridging classic CompuServe content into the AOL P3/FDO era.
+- A file is written under another name and then renamed. After a crash you have the old one or the new one.
+- Damaged messages are left alone and named at the start.
+- Passwords are stored as PBKDF2 with HMAC-SHA-256 and 60,000 rounds. A wrong number takes as long as a wrong password.
+- Limits: 4 MB for a message, 1000 messages or 32 MB for a mailbox, 200 recipients.
+- The server reads the directory when it starts. Restart it after `--add-member`.
+- On Linux and macOS a new directory is readable by its owner only. On Windows it has the rights of the folder around it.
+
+## The desktops
+
+One source file, `src/client/multi_era_ui.cpp`, becomes four programs. `CIS_TARGET_ERA` chooses the release. `classic_ui.inc` has the windows of all four, and the `wincim_*.inc` files have what only WinCIM 2.0.1 needs: services, mail, news, preferences, terminal, session. The `.rc` files beside them hold the measured dialogs.
+
+Each desktop starts a small `CisServer` of its own for the samples. It listens on the computer itself, on a port that the system chooses. WinCIM's connection to a real host is separate from that.
+
+A request to the host runs in a worker thread behind the small transfer window. The window looks every 40 milliseconds whether it has ended. Otherwise the main window asks the host twice a second for news, so an announcement or a lost connection shows up without a click.
+
+`gocserve.exe`, `cs.exe` and `k.exe` are small helpers recreated from the code of the originals. The [15 libraries](DECOMP_STATUS.md#libraries) have the export tables of the originals, and most of them little else. `cs3.exe` and `wcs2000.exe` load some of them if they are there, mainly for the [engineering views](SCREENSHOTS.md). No window depends on them.
+
+## Reading data from others
+
+A host, another member or a file on disk may send anything. The readers in `cis_core` check every length, stop at the first field that does not fit, and never go on with half a message. `tests/fuzz_cis.cpp` feeds them arbitrary bytes. What it can read it writes again, and both must agree. New readers belong there, too.
