@@ -66,7 +66,7 @@ in_wine wine cis_server.exe --data "$folder" --members > "$CIS_CHECK_HOME/member
 for text in $'From: Ren\xe9 [70000,1001]' $'Subject: Gr\xfc\xdfe' $'Caf\xe9'; do
     LC_ALL=C grep -aqF "$text" "$CIS_CHECK_HOME/letter.txt" || { echo "The letter is not right." >&2; exit 1; }
 done
-grep -aq '70000,1234.*(1 messages)' "$CIS_CHECK_HOME/members.txt" || { echo "The letter was not kept." >&2; exit 1; }
+LC_ALL=C grep -aq '70000,1234.*(1 messages)' "$CIS_CHECK_HOME/members.txt" || { echo "The letter was not kept." >&2; exit 1; }
 echo "The host and the command line client for Windows work."
 
 if [[ -z ${CIS_PICTURES:-} ]]; then
