@@ -136,6 +136,9 @@ public:
     // Ends whatever is running, soon. The client cannot be used again afterwards.
     void cancel() { cancelled_.store(true); }
     const std::string& last_error() const { return error_; }
+    // The last attempt failed because the host did not accept the number and the password.
+    bool refused() const { return refused_; }
+    void set_connect_time(int milliseconds) { connect_time_ = milliseconds; }
     // Listen for that time while nothing else is going on. False when the connection has ended.
     bool idle(int milliseconds);
     // Announcements of the host since the last call
@@ -185,6 +188,8 @@ private:
     std::unique_ptr<HmiChannel> channel_;
     std::atomic<bool> cancelled_{false};
     HmiText text_ = HmiText::ZeroEnded;
+    int connect_time_ = 20000; // as in CCTC230.DLL, seg41:05E1
+    bool refused_ = false;
     std::string banner_;
     std::string esc_id_;
     std::string error_;

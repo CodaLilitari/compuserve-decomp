@@ -64,10 +64,11 @@ void signing_on() {
     host.server.add_samples();
     CisClient client;
     CHECK(!client.connect_and_login("127.0.0.1", host.server.bound_port(), "70000,1234", "wrong"));
-    CHECK(client.last_error() == "The member number or the password is wrong." && !client.connected());
+    CHECK(client.last_error() == "The member number or the password is wrong." && !client.connected() && client.refused());
     CHECK(!client.connect_and_login("127.0.0.1", host.server.bound_port(), "70000,7777", "demo"));
     CHECK(!client.connect_and_login("127.0.0.1", host.server.bound_port(), "70000,1234", ""));
     CHECK(!client.connect_and_login("127.0.0.1", 1, "70000,1234", "demo") && client.last_error().find("port 1") != std::string::npos);
+    CHECK(!client.refused());
     host.sign_on(client, "70000,1234", "demo");
     CHECK(client.connected() && client.last_error().empty());
     CHECK(client.last_banner().find("Host Name:") != std::string::npos);

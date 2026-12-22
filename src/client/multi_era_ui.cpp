@@ -20,9 +20,14 @@
 #include "art_setup.h"
 #include "ribbon_art.h"
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <functional>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 #include "cis_eras.h"
 #include "cis_protocols.h"

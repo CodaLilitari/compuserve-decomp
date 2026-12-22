@@ -1,15 +1,30 @@
-// Offline WinCIM 2.0.1 mail. All edits and cabinet operations affect this
-// process only. No send API, filesystem storage or original DLL is involved.
+// WinCIM 2.0.1 mail. Baskets and folders live in this process only and are not
+// written to disk. Sending goes through sendNow, which wincim_session.inc sets.
 namespace mail {
-constexpr int preferences=413;
+constexpr int preferences=413, sentNow=225;
 using Names=std::vector<std::string>;
 struct Letter {
     std::string subject, body, from, date;
     Names recipients;
     int importance=1, sensitivity=0;
     bool receipt=false, fixed=false, story=false;
+    bool sample=false;   // Built in, not anybody's mail
+    uint16_t number=0;   // At the host
 };
 using Letters=std::vector<Letter>;
+// True when the host has taken the letter. Null in the offline preview and in tests.
+bool (*sendNow)(HWND owner,const Letter& letter)=nullptr;
+
+std::string dateText(const cis::DosTimestamp& t) {
+    static constexpr const char* months[]={"???","Jan","Feb","Mar","Apr","May","Jun",
+                                          "Jul","Aug","Sep","Oct","Nov","Dec"};
+    const unsigned month=t.date.month;
+    char date[40]{};
+    std::snprintf(date,sizeof date,"%02d-%s-%02d  %02d:%02d%s",
+        t.date.day,months[month<=12?month:0],t.date.year%100,
+        t.hour%12?t.hour%12:12,t.minute,t.hour<12?"AM":"PM");
+    return date;
+}
 struct Folder { std::string name; Letters letters; };
 struct Mailbox {
     Letters incoming, drafts;
@@ -17,22 +32,17 @@ struct Mailbox {
     int autoFolder=-1;
     Mailbox() {
         for (auto& m:g_app.mail_msgs) {
-            const auto& t=m.timestamp;
-            char date[40]{};
-            static constexpr const char* months[]={"???","Jan","Feb","Mar","Apr","May","Jun",
-                                                  "Jul","Aug","Sep","Oct","Nov","Dec"};
-            const unsigned month=t.date.month;
-            std::snprintf(date,sizeof date,"%02d-%s-%02d  %02d:%02d%s",
-                t.date.day,months[month<=12?month:0],t.date.year%100,
-                t.hour%12?t.hour%12:12,t.minute,t.hour<12?"AM":"PM");
-            incoming.push_back({m.subject,m.body,m.from,date,{m.to}});
+            incoming.push_back({m.subject,m.body,m.from,dateText(m.timestamp),{m.to}});
+            incoming.back().sample=true;
         }
         for (const auto& name:g_app.cabinet_folders) {
             Folder f{name,{}};
             if (normalize(name)=="INBOX") f.letters=incoming;
             if (normalize(name)=="FORUMS")
-                for (const auto& post:g_app.forum_msgs)
+                for (const auto& post:g_app.forum_msgs) {
                     f.letters.push_back({post.subject,post.body,post.author,"",{"Forum"}});
+                    f.letters.back().sample=true;
+                }
             folders.push_back(std::move(f));
         }
     }
@@ -96,7 +106,7 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         return TRUE;
     }
     switch (LOWORD(wp)) {
-    case 3: info(h,"Importance, sensitivity and receipt are local message labels. No delivery or receipt is requested."); break;
+    case 3: info(h,"These labels travel with the message and are shown to its readers. The host of this project does not send receipts."); break;
     case IDOK:
         letter.importance=static_cast<int>(SendDlgItemMessageA(h,280,CB_GETCURSEL,0,0));
         letter.sensitivity=static_cast<int>(SendDlgItemMessageA(h,244,CB_GETCURSEL,0,0));
@@ -108,6 +118,13 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     return TRUE;
 }
 
+// Everybody who wrote one of the letters in the In-Basket
+Names knownAddresses() {
+    Names out;
+    for (auto& letter:session().incoming)
+        if (std::find(out.begin(),out.end(),letter.from)==out.end()) out.push_back(letter.from);
+    return out;
+}
 void showRecipients(HWND h,const Names& rows) {
     SendDlgItemMessageA(h,99,LB_RESETCONTENT,0,0);
     for (auto& row:rows) add(h,99,row);
@@ -123,7 +140,7 @@ INT_PTR CALLBACK addressesProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         for (int id:{210,211}) SendDlgItemMessageA(h,id,EM_SETLIMITTEXT,80,0);
         for (const char* type:{"CompuServe","Internet"}) add(h,277,type,true);
         SendDlgItemMessageA(h,277,CB_SETCURSEL,0,0);
-        for (auto& m:g_app.mail_msgs) add(h,245,m.from);
+        for (auto& address:knownAddresses()) add(h,245,address);
         select(h,245,0);
         showRecipients(h,rows);
         SetFocus(GetDlgItem(h,211));
@@ -133,13 +150,14 @@ INT_PTR CALLBACK addressesProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     if (cmd==245 && HIWORD(wp)==LBN_DBLCLK) cmd=204;
     if (cmd==IDOK) cmd=208;
     switch (cmd) {
-    case 3: info(h,"Add a sample address or copy one from the local list. Nothing will be sent."); break;
+    case 3: info(h,"Enter a User ID such as 70000,1234, or copy an address of somebody who wrote to you."); break;
     case 204: case 205: case 208: {
         std::string value;
         if (cmd==204) {
             int i=selected(h,245);
-            if (i<0 || i>=int(g_app.mail_msgs.size())) return TRUE;
-            value=g_app.mail_msgs[i].from;
+            const auto known=knownAddresses();
+            if (i<0 || i>=int(known.size())) return TRUE;
+            value=known[i];
         } else {
             value=input(GetDlgItem(h,211));
             auto name=input(GetDlgItem(h,210));
@@ -331,7 +349,7 @@ INT_PTR CALLBACK preferencesProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     }
     case 3:
         info(h,"Auto-file copies a draft to this folder each time you choose Out-Basket. "
-               "You can clear Auto-file in Create Mail. Nothing is sent or retrieved. "
+               "You can clear Auto-file in Create Mail. The same happens to letters you send at once. "
                "This preference lasts until you close the preview.");
         break;
     case IDCANCEL: EndDialog(h,IDCANCEL); break;
@@ -355,12 +373,17 @@ void readEdits(HWND h,Compose& c) {
     c.letter.subject=editValue(h,215);
     c.letter.body=editValue(h,c.bodyId());
 }
+void autoFile(HWND h,const Letter& letter) {
+    if (session().autoFolder>=0 && IsDlgButtonChecked(h,252))
+        session().folders[session().autoFolder].letters.push_back(letter);
+}
 INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg!=WM_INITDIALOG && msg!=WM_COMMAND && msg!=WM_CLOSE) return FALSE;
     auto& c=state<Compose>(h,msg,lp);
     auto& letter=c.letter;
     if (msg==WM_INITDIALOG) {
-        SetWindowTextA(h,"Create Mail - local draft");
+        if (!sendNow) SetWindowTextA(h,"Create Mail - local draft");
+        enable(h,sentNow,sendNow!=nullptr);
         enable(h,252,session().autoFolder>=0);
         CheckDlgButton(h,252,session().autoFolder>=0?BST_CHECKED:BST_UNCHECKED);
         addressSummary(h,letter.recipients);
@@ -414,9 +437,18 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     }
     case IDOK:
         readEdits(h,c);
-        if (session().autoFolder>=0 && IsDlgButtonChecked(h,252))
-            session().folders[session().autoFolder].letters.push_back(letter);
+        autoFile(h,letter);
         EndDialog(h,IDOK); break;
+    case sentNow:
+        readEdits(h,c);
+        if (letter.recipients.empty()) {
+            info(h,"Choose somebody under Address first.");
+            SetFocus(GetDlgItem(h,232));
+        } else if (sendNow && sendNow(h,letter)) { // Otherwise the window stays, so nothing is lost.
+            autoFile(h,letter);
+            EndDialog(h,sentNow);
+        }
+        break;
     case IDCANCEL:
         if (!c.dirty || confirm(h,"Discard the changes to this local draft?")) EndDialog(h,IDCANCEL);
         break;
@@ -427,8 +459,10 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
 void compose(HWND owner,Letter letter,int draftIndex=-1) {
     Compose edit{std::move(letter)};
     edit.letter.from="Local user";
-    if (dialog(owner,"CREATEMAIL",composeProc,edit)!=IDOK) return;
+    const auto result=dialog(owner,"CREATEMAIL",composeProc,edit);
     auto& drafts=session().drafts;
+    if (result==sentNow && draftIndex>=0) drafts.erase(drafts.begin()+draftIndex);
+    if (result!=IDOK) return;
     if (draftIndex<0) drafts.push_back(std::move(edit.letter));
     else drafts[draftIndex]=std::move(edit.letter);
 }
@@ -504,6 +538,7 @@ void refreshBasket(HWND h,int folder,int index) {
     }
     select(h,99,std::min(index,int(data.size())-1));
     for (int id:{IDOK,203}) enable(h,id,!data.empty());
+    if (folder==outgoing) for (int id:{208,209}) enable(h,id,sendNow && !data.empty());
 }
 INT_PTR CALLBACK basketProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg!=WM_INITDIALOG && msg!=WM_COMMAND) return FALSE;
@@ -515,16 +550,24 @@ INT_PTR CALLBACK basketProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
 #endif
         SendDlgItemMessageA(h,99,LB_SETTABSTOPS,1,reinterpret_cast<LPARAM>(&stop));
         if (folder>=0) SetWindowTextA(h,("Filing Cabinet - "+session().folders[folder].name).c_str());
-        if (folder==outgoing) SetWindowTextA(h,"Out-Basket - local drafts");
+        if (folder==outgoing && !sendNow) SetWindowTextA(h,"Out-Basket - local drafts");
         refreshBasket(h,folder,0);
         return TRUE;
     }
     int cmd=LOWORD(wp);
     if (cmd==99 && HIWORD(wp)==LBN_DBLCLK) cmd=IDOK;
     if (cmd==IDCANCEL) { EndDialog(h,IDCANCEL); return TRUE; }
-    if (cmd!=IDOK && cmd!=203) return FALSE;
+    const bool sending=folder==outgoing && sendNow && (cmd==208 || cmd==209);
+    if (cmd!=IDOK && cmd!=203 && !sending) return FALSE;
     int index=selected(h);
     if (index<0 || index>=int(entries(folder).size())) return TRUE;
+    if (sending) {
+        auto& drafts=session().drafts;
+        if (cmd==209) { if (sendNow(h,drafts[index])) drafts.erase(drafts.begin()+index); }
+        else while (!drafts.empty() && sendNow(h,drafts.front())) drafts.erase(drafts.begin());
+        refreshBasket(h,folder,index);
+        return TRUE;
+    }
     bool remove=false;
     if (cmd==203) remove=confirm(h,"Delete this item from the local list?");
     else if (folder==outgoing) compose(h,entries(folder)[index],index);

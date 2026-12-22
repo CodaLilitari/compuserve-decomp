@@ -8,7 +8,6 @@ namespace cis {
 
 namespace {
 
-constexpr int kConnectTime = 20000; // as in CCTC230.DLL, seg41:05E1
 constexpr int kAnswerTime = 40000;  // longer than a repeated packet takes
 constexpr uint16_t kPiece = 8000;   // of a content, for each request
 
@@ -44,11 +43,12 @@ bool CisClient::connect_and_login(const std::string& host, uint16_t port, const 
     notices_.clear();
     esc_id_ = esc_id;
     tx_count_ = rx_count_ = 0;
+    refused_ = false;
     if (user_id.empty() || password.empty()) return fail("A member number and a password are needed.");
 
     line_ = std::make_unique<net::Stream>();
     line_->set_cancel(&cancelled_);
-    if (!line_->connect(host, port, kConnectTime)) {
+    if (!line_->connect(host, port, connect_time_)) {
         line_.reset();
         return fail("No connection to " + host + ", port " + std::to_string(port) + ".");
     }
@@ -85,6 +85,7 @@ bool CisClient::sign_on(const std::string& user_id, const std::string& password)
             const size_t repeated = start.text().find("User ID:", seen);
             if (step == 3 && repeated != std::string::npos) {
                 const std::string said = flattened(start.text().substr(seen, repeated - seen));
+                refused_ = true;
                 return fail(said.empty() ? "The host did not accept the member number and the password." : said);
             }
             if (step == 3 || start.text().find(answers[step].first, seen) == std::string::npos) continue;

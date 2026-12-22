@@ -14,6 +14,7 @@ HFONT displayFont = nullptr, terminalFont = nullptr;
 cis::ImageRGBA tiles[12], header;
 bool hasArt = false;
 constexpr int browserButton=409, arrangeIcons=410, fixedFont=411, unavailable=412;
+constexpr int connectCommand=424, disconnectCommand=425, getMail=426, sendReceive=427;
 bool fixedWidth=false;
 constexpr int ribbonIds[]={Help,Places,Find,Home,Go,Stocks,Forecast,Inbox,Outbox,Cabinet,browserButton,Addresses,Quit};
 HICON ribbonIcons[std::size(ribbonIds)]{};
@@ -23,6 +24,7 @@ HICON newsIcons[8]{};
 #include "wincim_options.h"
 #endif
 HICON localIcon=nullptr;
+std::string connectionText; // Shown under Connection Info once somebody has signed on
 int termPage = Home;
 std::string entry, termMessage;
 
@@ -281,6 +283,7 @@ Rows contents(int id) {
         rows.push_back({"Using CompuServe","Select a service or press Ctrl+G and enter a keyword such as MAIL, WEATHER, QUOTES or FORUMS.\r\n\r\nUse Enter to open a selection. Press Esc to close the active service.\r\n\r\nThis recreation uses only the local demonstration service."});
         link(Places); link(Accounts); break;
     case Accounts:
+        if (!connectionText.empty()) { rows.push_back({"Connection",connectionText}); break; }
         rows.push_back({"Local session",g_app.online ? "Connected to the local demonstration service.\r\n\r\nMember ID: 70000,1234" :
             "The local service could not be started."}); break;
     case Computing: link(Forums); link(Graphic); link(Help); break;
@@ -401,6 +404,7 @@ namespace news { bool filed(HWND,int,int&); }
 #include "wincim_preferences.inc"
 #include "wincim_terminal.inc"
 #include "wincim_news.inc"
+#include "wincim_session.inc"
 #endif
 
 void selectRow(HWND panel, View& v, bool open) {
@@ -466,47 +470,6 @@ void arrangePanel(HWND panel, View& v) {
     reposition(panel,detail,10,y+lh+6,w-20,h-y-lh-16);
 }
 
-// Read-only local profile. No modem operations or entry of account secrets.
-void sessionSettings(HWND panel) {
-    int nextId=700;
-    auto title=[&](const char* s,int x,int y,int width) {
-        control(panel,nextId++,"STATIC",s,SS_RIGHT|SS_CENTERIMAGE,x,y,width,22);
-    };
-    auto choice=[&](const char* s,int x,int y,int width) {
-        HWND combo=control(panel,nextId++,"COMBOBOX","",CBS_DROPDOWNLIST|WS_TABSTOP,x,y,width,90);
-        SendMessageA(combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(s));
-        SendMessageA(combo,CB_SETCURSEL,0,0);
-    };
-    auto stub=[&](const char* s,int x,int y,int width) {
-        EnableWindow(button(panel,nextId++,s,x,y,width,24,false),FALSE);
-    };
-    control(panel,nextId++,"BUTTON","Session",BS_GROUPBOX,8,4,426,54);
-    title("Current:",13,23,66); choice("CIS Connection",85,23,181);
-    stub("New",281,21,65); stub("Delete",355,21,66);
-    title("Alternate:",10,65,69); choice("[None]",85,65,181);
-    const char* labels[]={"Name:","User ID:","Password:","Phone:"};
-    const char* values[]={"Local preview","70000,1234","",""};
-    for (int i=0;i<4;++i) {
-        title(labels[i],8,96+30*i,71);
-        control(panel,nextId++,"EDIT",values[i],ES_READONLY|(i>=2?WS_DISABLED:0),85,96+30*i,145,22,WS_EX_CLIENTEDGE);
-    }
-    title("Connector:",236,96,76); choice("Local",317,96,115);
-    title("Baud Rate:",236,126,76); choice("2400",317,126,115);
-    title("Network:",236,156,76); choice("CompuServe",317,156,115);
-    int x=239;
-    for(auto mode:{"Tone","Pulse","Direct"}) {
-        HWND b=control(panel,nextId++,"BUTTON",mode,BS_RADIOBUTTON|WS_DISABLED,x,185,59,22);
-        if(x==365) SendMessageA(b,BM_SETCHECK,BST_CHECKED,0);
-        x+=63;
-    }
-    button(panel,IDOK,"OK",449,12,80,24,false);
-    stub("More...",449,41,80); stub("Modem...",449,70,80); stub("LAN...",449,99,80);
-    button(panel,IDCANCEL,"Cancel",449,128,80,24,false);
-    button(panel,Help,"Help",449,157,80,24,false);
-    title("Retries:",426,186,58);
-    control(panel,nextId++,"EDIT","0",ES_READONLY,489,186,40,22,WS_EX_CLIENTEDGE);
-}
-
 void createPanel(HWND panel,View& v) {
 #if CIS_TARGET_ERA == 1995
     if (v.id==prefs::ascii) { prefs::start(panel); return; }
@@ -514,8 +477,6 @@ void createPanel(HWND panel,View& v) {
     if (v.id==Home && cim) {
         button(panel,banner,"Explore CompuServe",0,0,1,1);
         for (auto& s : sections) button(panel,s.id,s.name,0,0,1,1);
-    } else if (v.id==Settings) {
-        sessionSettings(panel);
     } else if (v.id!=Graphic) {
         if (csi && (v.id==Cabinet || v.id==Tasks)) {
             HWND tab=control(panel,tabs,WC_TABCONTROLA,"",WS_TABSTOP|WS_CLIPSIBLINGS,0,0,1,1);
@@ -674,6 +635,7 @@ void navigate(int id) {
     if (id==Quit) { PostMessageA(g_app.hwndMain,WM_CLOSE,0,0); return; }
     if (terminal) { termPage=id; InvalidateRect(g_app.hwndMain,nullptr,FALSE); return; }
 #if CIS_TARGET_ERA == 1995
+    if (live::open(id)) return;
     if (id==ExecutiveNews) { news::enter();return; }
     if (id==News) { news::showHeadline();return; }
     if (id==news::preferences) { mail::dialog(g_app.hwndMain,"ENSPREFS",news::preferencesProc,news::options);return; }
@@ -730,13 +692,12 @@ void navigate(int id) {
         SetDlgItemTextA(g_app.hwndMain,address,name);
     } else {
         if (!target) {
-            int w=id==Home ? (cim?506:650) : id==Go?395:id==Settings?550:485;
-            int h=id==Home ? (cim?350:366) : id==Go?235:id==Settings?254:314;
+            int w=id==Home ? (cim?506:650) : id==Go?395:485;
+            int h=id==Home ? (cim?350:366) : id==Go?235:314;
 #if CIS_TARGET_ERA == 1995
             if (id==prefs::ascii) { w=658; h=350; }
 #endif
             DWORD style=WS_VISIBLE|WS_CLIPCHILDREN|WS_SYSMENU|WS_CAPTION|WS_MAXIMIZEBOX|WS_MINIMIZEBOX|WS_THICKFRAME;
-            if (id==Settings) style &= ~(WS_THICKFRAME|WS_MAXIMIZEBOX|WS_MINIMIZEBOX);
             target=CreateMDIWindowA(panelClass,name,style,
                 id==Home && cim?0:std::max(0L,(r.right-w)/2),
                 id==Home && cim?0:std::max(0L,(r.bottom-h)/2),w,h,workspace,g_app.hInst,id);
@@ -814,8 +775,8 @@ HMENU menus(HMENU& windows,bool asciiMode=false) {
         // WINCIM.EXE MAINMENU. Inactive commands keep their historical positions.
         constexpr int off=unavailable;
         HMENU file=group("&File",{{off,"&New"},{off,"&Open..."},{off,"&Save"},{off,"Save &As..."},{0,nullptr},
-            {Print,"&Print\tCtrl+P"},{off,"Print Setup..."},{0,nullptr},{off,"&Connect..."},
-            {off,"&Disconnect\tCtrl+D"},{0,nullptr},{off,"&Run\tCtrl+R"},{0,nullptr},{Quit,"E&xit\tAlt+F4"}});
+            {Print,"&Print\tCtrl+P"},{off,"Print Setup..."},{0,nullptr},{connectCommand,"&Connect..."},
+            {disconnectCommand,"&Disconnect\tCtrl+D"},{0,nullptr},{off,"&Run\tCtrl+R"},{0,nullptr},{Quit,"E&xit\tAlt+F4"}});
         group("&Edit",{{off,"&Undo\tCtrl+Z"},{0,nullptr},{off,"Cu&t\tCtrl+X"},{Copy,"&Copy\tCtrl+C"},
             {off,"&Paste\tCtrl+V"},{off,"Clear\tDel"},{SelectAll,"Select &All"},{0,nullptr},
             {off,"C&opy To..."},{off,"Paste &From..."},{0,nullptr},{fixedFont,"Fi&xed Font\tCtrl+T"}});
@@ -842,8 +803,8 @@ HMENU menus(HMENU& windows,bool asciiMode=false) {
                 {Accounts,"&Connection Info..."},{0,nullptr},{Inbox,"&In-Basket..."},{Outbox,"&Out-Basket..."},
                 {Cabinet,"&Filing Cabinet...\tCtrl+F"},{Addresses,"Address &Book...\tCtrl+A"}});
         } else {
-        group("&Mail",{{off,"&Get New Mail"},{off,"Search &New Mail..."},{Write,"&Create/Send Mail..."},
-            {off,"Send/&Receive All Mail..."},{off,"&Send File..."},{0,nullptr},{Inbox,"&In-Basket..."},
+        group("&Mail",{{getMail,"&Get New Mail"},{off,"Search &New Mail..."},{Write,"&Create/Send Mail..."},
+            {sendReceive,"Send/&Receive All Mail..."},{off,"&Send File..."},{0,nullptr},{Inbox,"&In-Basket..."},
             {Outbox,"&Out-Basket..."},{Cabinet,"&Filing Cabinet...\tCtrl+F"},{Addresses,"&Address Book...\tCtrl+A"},
             {0,nullptr},{off,"Create Forum &Message..."},{0,nullptr},{off,"Member &Directory..."}});
         special=group("S&pecial",{{Settings,"&Session Settings..."},{Accounts,"&Connection Info..."},
@@ -1009,6 +970,7 @@ LRESULT CALLBACK frameProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
             if (old && old!=GetMenu(hwnd)) DestroyMenu(old);
             current=GetMenu(hwnd);
             CheckMenuItem(current,fixedFont,MF_BYCOMMAND|(fixedWidth?MF_CHECKED:MF_UNCHECKED));
+            live::markMenu();
             DrawMenuBar(hwnd);
         }
         if (news::active()) news::markState();
@@ -1018,6 +980,9 @@ LRESULT CALLBACK frameProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
         }
         return 0;
     }
+    case WM_TIMER:
+        if (w==live::watchTimer) { live::watch(); return 0; }
+        break;
     case WM_CLOSE:
         if (prefs::current.has(prefs::prompt) && !mail::session().drafts.empty() &&
             MessageBoxA(hwnd,"There are messages in the Out-Basket. Closing this local session discards them. "
@@ -1072,6 +1037,9 @@ LRESULT CALLBACK frameProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
         EndPaint(hwnd,&ps); return 0;
     }
     case WM_DESTROY:
+#if CIS_TARGET_ERA == 1995
+        live::disconnect();
+#endif
         g_app.client.disconnect(); g_app.server.stop(); PostQuitMessage(0); return 0;
     }
     return (terminal || csi || !workspace) ? DefWindowProcA(hwnd,msg,w,l) :
@@ -1093,6 +1061,9 @@ bool shortcut(MSG& m) {
         if (cim && key=='T') { action(fixedFont); return true; }
         if (key=='G') { navigate(Go); return true; }
         if (key=='F') { navigate(Cabinet); return true; }
+#if CIS_TARGET_ERA == 1995
+        if (key=='D') { navigate(disconnectCommand); return true; }
+#endif
         if (key=='A') {
             char cls[16]{}; GetClassNameA(focus,cls,sizeof cls);
             if (!lstrcmpiA(cls,"Edit")) action(SelectAll); else navigate(Addresses);
@@ -1144,6 +1115,7 @@ int run(const std::string& args,int show) {
     prefs::load();
     prefs::applyFonts();
     prefs::applyRibbon();
+    live::start();
     if (prefs::current.has(prefs::maximize) && show!=SW_HIDE) show=SW_SHOWMAXIMIZED;
 #endif
     resizeFrame(hwnd);
