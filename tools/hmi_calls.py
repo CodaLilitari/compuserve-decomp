@@ -1,18 +1,38 @@
 #!/usr/bin/env python3
-"""List the packet fields that the original CompuServe library writes and reads, function by function.
+"""List the packet fields that the original CompuServe programs write and read, function by function.
 
     python3 tools/hmi_calls.py CCT240C.DLL [name part ...]
+    python3 tools/hmi_calls.py WINCIM.EXE [protocol ...]
 
-CCT240C.DLL (CompuServe 2.6) and CCTC230.DLL (WinCIM 2.0.1) export the functions that build and read packets
-under their own names. This disassembles each function and prints its calls to them in order, with the
-constants pushed before each call. Jumps are shown, because fields can be optional or repeat.
-The library is read as data. Needs: pip install capstone
+CCT240C.DLL (WinCIM 2.5) and CCTC230.DLL (the Internet dialer of WinCIM 2.0.1) export the functions that build
+and read packets under their own names. WINCIM.EXE does not use these libraries. It has its own functions, which
+have no names; the ones of version 2.0.1 were identified by reading them and are listed below. A number selects
+the functions of WINCIM.EXE that build or await a packet of that protocol (2 is mail).
+
+This disassembles each function and prints its calls to them in order, with the constants pushed before each
+call. Jumps are shown, because fields can be optional or repeat.
+The files are read as data. Needs: pip install capstone
 """
+import hashlib
 import re
 import struct
 import sys
 
 from capstone import CS_ARCH_X86, CS_MODE_16, Cs
+
+
+WINCIM_201 = "4a264525027b7b8351d5f764f62b1ddec6b09c7cbaa1ebefd7cd8a6528e76ea2"
+WINCIM_201_NAMES = {  # (segment, offset) -> our names. Arguments are pushed from right to left.
+    (87, 0x07EF): "startProtocol", (93, 0x05AC): "begin", (93, 0x05E5): "putByte", (93, 0x0615): "putCode",
+    (93, 0x0644): "putWord", (93, 0x0669): "putLong", (93, 0x0687): "putCount", (93, 0x06BC): "putCount24",
+    (93, 0x06F5): "putString", (93, 0x0758): "putStringFrom", (93, 0x079B): "putTimestamp", (93, 0x07E7): "putDate",
+    (93, 0x0814): "send", (93, 0x083E): "receive", (93, 0x08AE): "answerShutdown", (93, 0x093E): "await",
+    (93, 0x0CF6): "getByte", (93, 0x0D1E): "getCode", (93, 0x0D55): "getWord", (93, 0x0D74): "getLong",
+    (93, 0x0DA4): "getCount", (93, 0x0DCC): "getCount24", (93, 0x0E15): "getString", (93, 0x0EA7): "getDate",
+    (93, 0x0EF2): "getTimestamp", (93, 0x0F5F): "getCodedDate", (93, 0x1024): "getPrompts",
+    (93, 0x1105): "answerPrompts", (93, 0x11F9): "handlePrompts",
+}
+FUNCTION_START = bytes.fromhex("8cd090")  # mov ax, ss / nop: how the compiler of WINCIM.EXE begins a function
 
 
 class Library:
@@ -78,12 +98,24 @@ class Library:
             return self.entry.get(target[1])
         return target
 
+    def name_wincim(self):
+        """WINCIM.EXE 2.0.1 has no names inside. Returns all of its functions."""
+        self.names = dict(WINCIM_201_NAMES)
+        starts = {}
+        for segment, code in enumerate(self.segments, 1):
+            at = code.find(FUNCTION_START)
+            while at >= 0:
+                starts.setdefault(segment, []).append(at)
+                at = code.find(FUNCTION_START, at + 1)
+        self.starts = starts
+        return [(segment, at) for segment in starts for at in starts[segment]]
+
     def calls(self, start):
         """Yield (offset, text) for the calls and jumps of one function."""
         segment, offset = start
         code = self.segments[segment - 1]
-        ends = [o for (s, o) in self.names if s == segment and o > offset]
-        limit = min(ends) if ends else len(code)
+        starts = getattr(self, "starts", {}).get(segment) or [o for (s, o) in self.names if s == segment]
+        limit = min((o for o in starts if o > offset), default=len(code))
         reader = Cs(CS_ARCH_X86, CS_MODE_16)
         pushed = []
         for ins in reader.disasm(code[offset:limit], offset):
@@ -111,10 +143,30 @@ class Library:
                 pushed = []
 
 
+def show_wincim(library, protocols):
+    for start in library.name_wincim():
+        if start in library.names and start[0] == 93:
+            continue
+        lines = list(library.calls(start))
+        used = set()
+        for _, text in lines:
+            found = re.match(r"(begin|await)\((.*)\)", text)
+            if found:  # The protocol is the first argument, so it is pushed last.
+                last = found.group(2).split(", ")[-1]
+                used.add(int(last, 0) if re.fullmatch(r"0x[0-9a-f]+|\d+", last) else last)
+        if used and (not protocols or used & set(protocols)):
+            print(f"seg{start[0]}:{start[1]:04X}")
+            for offset, text in lines:
+                print(f"  {offset:04X}  {text}")
+
+
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
     library = Library(sys.argv[1])
+    if hashlib.sha256(library.data).hexdigest() == WINCIM_201:
+        show_wincim(library, [int(w, 0) for w in sys.argv[2:]])
+        return
     wanted = [w.upper() for w in sys.argv[2:]]
     for start, name in sorted(library.names.items()):
         if wanted and not any(re.search(w, name) for w in wanted):

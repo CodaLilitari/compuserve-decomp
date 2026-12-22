@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Verify exact ordinal + name PE export-table parity for all 16 rebuilt CompuServe Win32 binaries (139/139)."""
+"""Verify exact ordinal + name PE export-table parity for all 16 rebuilt CompuServe Win32 binaries (139/139).
+
+    tools/check_export_parity.py [build directory, build-win32 by default]
+
+It compares names and numbers only. docs/DECOMP_STATUS.md says which of the functions do something.
+"""
 import os
 import sys
 import pefile
@@ -29,7 +34,7 @@ REF_MAP = {
     "wcs2000.exe":  os.path.join(CS2K, "wcs2000.exe"),
 }
 
-BUILD_DIR = os.path.join(ROOT, "build-win32")
+BUILD_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build-win32")
 
 
 def main() -> int:
@@ -54,7 +59,7 @@ def main() -> int:
             return 1
         print(f"[PASS] {dll:15s}: {len(our_exp):2d}/{len(ref_exp):2d} exact ordinal+name exports")
         total += len(our_exp)
-    print(f"ALL {len(REF_MAP)} CompuServe Win32 DLLs verified ({total}/{total} exports match 100%).")
+    print(f"ALL {len(REF_MAP)} CompuServe Win32 files verified ({total}/{total} exports match 100%).")
     return 0
 
 
