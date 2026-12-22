@@ -336,7 +336,7 @@ void illustrate(const DRAWITEMSTRUCT& d) {
             caption(dc,{3,2,78,r.bottom},"click here",g_app.hFontBold,ink);
             emblem(dc,Computing,77,5,48,h-5);
             caption(dc,{126,0,r.right-96,r.bottom},"Explore CompuServe",displayFont,ink);
-            caption(dc,{r.right-99,6,r.right,38},"Member Services\nTools & Events",g_app.hFontSmall,navy,DT_CENTER);
+            caption(dc,{r.right-99,6,r.right,38},"Member Services\nTools && Events",g_app.hFontSmall,navy,DT_CENTER);
         }
     } else if (id>=Category && id<=Shopping) {
         if (hasArt) draw_rgba_image(dc,tiles[id-Category],r.left,r.top,w,h);
